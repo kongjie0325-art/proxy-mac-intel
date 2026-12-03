@@ -164,8 +164,10 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           ISCC="$(ls "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" 2>/dev/null || ls /c/Program\ Files*/Inno\ Setup*/ISCC.exe | head -1)"
           echo "ISCC=$ISCC"
-          "$ISCC" "/DVersion=$VERSION" package/windows.iss
-          ls -l dist/*.exe
+          # 版本用环境变量传：Git Bash 会把 /D... 当路径转换，导致 ISCC 收到两个脚本名
+          export PMI_VERSION="$VERSION"
+          "$ISCC" package/windows.iss
+          ls -l dist/PMI-Setup-*.exe
           sha256sum dist/PMI-Setup-*.exe | tee dist/SHA256SUMS-windows.txt
 
       - uses: actions/upload-artifact@v4

@@ -1,9 +1,15 @@
 ; PMI Windows 安装包（Inno Setup）
-; 由 CI 用 ISCC 编译：ISCC.exe /DVersion=0.3.0 windows.iss
+; 由 CI 调用 ISCC 编译：PMI_VERSION=0.3.0 ISCC.exe package/windows.iss
 
 #define AppName "PMI"
-#ifndef Version
+; 版本通过环境变量 PMI_VERSION 传入（Git Bash 会把 /D... 当路径转换，故不用 /D）
+#ifndef PMI_VERSION
+  #define PMI_VERSION GetEnv("PMI_VERSION")
+#endif
+#if PMI_VERSION == ""
   #define Version "0.0.0"
+#else
+  #define Version PMI_VERSION
 #endif
 
 [Setup]
