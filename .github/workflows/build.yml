@@ -84,11 +84,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/pmi-cfg
-          PMI_TEST_OUT=/tmp/pmi-cfg go test ./internal/pmi/ -run TestEmit -v
+          go run ./cmd/gencfg internal/pmi/testdata/sub.txt /tmp/pmi-cfg rule
+          ls -l /tmp/pmi-cfg
           echo "== mihomo -t =="      && ./dist/mihomo -t -f /tmp/pmi-cfg/mihomo.yaml -d /tmp
           echo "== sing-box check ==" && ./dist/sing-box check -c /tmp/pmi-cfg/singbox.json
           echo "== xray -test =="     && ./dist/xray run -test -c /tmp/pmi-cfg/xray.json
-          echo "三个内核都接受了各自配置"
+          for m in global direct; do
+            echo "== 模式 $m =="
+            go run ./cmd/gencfg internal/pmi/testdata/sub.txt /tmp/pmi-cfg "$m" >/dev/null
+            ./dist/mihomo -t -f /tmp/pmi-cfg/mihomo.yaml -d /tmp
+            ./dist/sing-box check -c /tmp/pmi-cfg/singbox.json
+            ./dist/xray run -test -c /tmp/pmi-cfg/xray.json
+          done
+          echo "三个内核 × 三种模式都接受了配置"
 
       - name: 打成 PMI.app + dmg
         run: |
@@ -150,7 +158,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/pmi-cfg
-          PMI_TEST_OUT=/tmp/pmi-cfg go test ./internal/pmi/ -run TestEmit -v
+          go run ./cmd/gencfg internal/pmi/testdata/sub.txt /tmp/pmi-cfg rule
+          ls -l /tmp/pmi-cfg
           echo "== mihomo -t =="      && ./dist/mihomo.exe -t -f /tmp/pmi-cfg/mihomo.yaml -d /tmp
           echo "== sing-box check ==" && ./dist/sing-box.exe check -c /tmp/pmi-cfg/singbox.json
           echo "== xray -test =="     && ./dist/xray.exe run -test -c /tmp/pmi-cfg/xray.json
