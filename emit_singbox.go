@@ -73,6 +73,8 @@ func EmitSingbox(proxies []Proxy, selected string) ([]byte, error) {
 				map[string]any{"rule_set": "geoip-cn", "outbound": "direct"},
 			},
 			"final": "PROXY", "auto_detect_interface": true,
+			// sing-box 1.12+ 要求显式指定解析域名的 DNS（否则 deprecation 直接 FATAL）
+			"default_domain_resolver": "dns-local",
 		},
 	}
 	return json.MarshalIndent(cfg, "", "  ")
