@@ -31,8 +31,9 @@ jobs:
           mkdir -p dist cores
           CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/pmi .
           file dist/pmi
-          # 必须真的是 x86_64，否则后面的 dmg 就是错的
-          file dist/pmi | grep -q 'Mach-O 64-bit x86_64'
+          # 必须真的是 x86_64（注意 macOS 的 file 输出是 "Mach-O 64-bit executable x86_64"，
+          # Linux 的是 "Mach-O 64-bit x86_64 executable"，所以只匹配架构串）
+          file dist/pmi | grep -q 'x86_64'
 
       - name: Fetch cores (mihomo / sing-box / Xray)
         env:
@@ -54,7 +55,12 @@ jobs:
           XRAY_URL=$(api https://api.github.com/repos/XTLS/Xray-core/releases/latest \
             | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name']=='Xray-macos-64.zip'][0])")
           echo "xray: $XRAY_URL"
-          curl -sL "$XRAY_URL" -o /tmp/xray.zip && unzip -oq /tmp/xray.zip xray -d dist
+          # 整个 zip 解开：xray 之外还要 geoip.dat / geosite.dat，否则 geoip:cn / geosite:cn 规则跑不了
+          curl -sL "$XRAY_URL" -o /tmp/xray.zip && unzip -oq /tmp/xray.zip -d dist
+
+          # mihomo 的 GEOIP 规则要 Country.mmdb
+          curl -sL "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb" -o dist/Country.mmdb
+          test "$(stat -f%z dist/Country.mmdb)" -gt 1000000 && echo "Country.mmdb OK: $(du -h dist/Country.mmdb | cut -f1)"
 
           chmod +x dist/mihomo dist/sing-box dist/xray
           for b in pmi mihomo sing-box xray; do
@@ -88,6 +94,9 @@ jobs:
           [ "$VERSION" = "main" ] && VERSION="0.0.0-dev" || true
           rm -rf stage && mkdir -p stage
           cp dist/pmi dist/mihomo dist/sing-box dist/xray stage/
+          # 地理数据：mihomo 要 Country.mmdb，xray 要 geoip.dat / geosite.dat
+          cp dist/Country.mmdb stage/ 2>/dev/null || true
+          cp dist/geoip.dat dist/geosite.dat stage/ 2>/dev/null || true
           cp package/Install.command stage/
           chmod +x stage/Install.command stage/pmi stage/mihomo stage/sing-box stage/xray
           cp package/README-dmg.txt stage/README.txt

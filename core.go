@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -135,6 +136,10 @@ func cmdUp(tun bool) error {
 	cmd := exec.Command(bin, args...)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if st.Core == "xray" {
+		// xray 的 geoip.dat / geosite.dat 与二进制放在同一目录
+		cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+filepath.Dir(bin))
+	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("启动 %s 失败: %w", st.Core, err)
 	}

@@ -56,10 +56,19 @@ func EmitSingbox(proxies []Proxy, selected string) ([]byte, error) {
 		},
 		"outbounds": all,
 		"route": map[string]any{
+			// 用远程 rule_set 而不是旧版内置 geoip：sing-box 1.11 之后内置 geo 库已被移除，
+			// 内置写法在部分版本会直接报错；这条会在首次运行时下载并缓存
+			"rule_set": []any{
+				map[string]any{
+					"type": "remote", "tag": "geoip-cn", "format": "binary",
+					"url":            "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/cn.srs",
+					"download_detour": "direct",
+				},
+			},
 			"rules": []any{
 				map[string]any{"action": "sniff"},
 				map[string]any{"ip_is_private": true, "outbound": "direct"},
-				map[string]any{"geoip": "cn", "outbound": "direct"},
+				map[string]any{"rule_set": "geoip-cn", "outbound": "direct"},
 			},
 			"final": "PROXY", "auto_detect_interface": true,
 		},

@@ -18,6 +18,14 @@ for b in pmi mihomo sing-box xray; do
   xattr -dr com.apple.quarantine "$DEST/$b" 2>/dev/null || true
 done
 
+# 地理数据：mihomo 的 Country.mmdb 放数据目录，xray 的 dat 与二进制同目录
+APPDIR="$HOME/Library/Application Support/PMI"
+mkdir -p "$APPDIR"
+[ -f "$SRC/Country.mmdb" ] && cp -f "$SRC/Country.mmdb" "$APPDIR/Country.mmdb" && xattr -dr com.apple.quarantine "$APPDIR/Country.mmdb" 2>/dev/null || true
+for f in geoip.dat geosite.dat; do
+  [ -f "$SRC/$f" ] && cp -f "$SRC/$f" "$DEST/$f" || true
+done
+
 echo "==> 链接到 ~/.local/bin（若已在 PATH 里就能直接输 pmi）"
 mkdir -p "$HOME/.local/bin"
 ln -sf "$DEST/pmi" "$HOME/.local/bin/pmi"
