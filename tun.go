@@ -55,11 +55,11 @@ func enableSingboxTun(cfgPath string) error {
 	}
 	keep = append([]any{map[string]any{
 		"type": "tun", "tag": "tun-in",
-		"address":     []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"},
-		"mtu":         9000,
-		"auto_route":  true,
+		"address":      []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"},
+		"mtu":          9000,
+		"auto_route":   true,
 		"strict_route": true,
-		"stack":       "gvisor",
+		// 不写 stack：sing-box 1.15 起该字段被弃用（用内置 TCP/IP 栈）
 	}}, keep...)
 	cfg["inbounds"] = keep
 	if route, ok := cfg["route"].(map[string]any); ok {

@@ -42,13 +42,15 @@ func EmitSingbox(proxies []Proxy, selected string) ([]byte, error) {
 
 	cfg := map[string]any{
 		"log": map[string]any{"level": "info", "timestamp": true},
+		// sing-box 1.12 起旧 DNS 写法（address 字段）被弃用、1.14 移除，这里直接用新格式
 		"dns": map[string]any{
 			"servers": []any{
-				map[string]any{"tag": "dns-local", "address": "223.5.5.5", "detour": "direct"},
-				map[string]any{"tag": "dns-remote", "address": "https://1.1.1.1/dns-query", "detour": "PROXY"},
+				map[string]any{"type": "udp", "tag": "dns-local", "server": "223.5.5.5", "detour": "direct"},
+				map[string]any{"type": "https", "tag": "dns-remote", "server": "1.1.1.1", "detour": "PROXY"},
 			},
-			"rules": []any{map[string]any{"outbound": "any", "server": "dns-remote"}},
-			"final": "dns-local", "strategy": "prefer_ipv4",
+			"rules":    []any{map[string]any{"outbound": "any", "server": "dns-remote"}},
+			"final":    "dns-local",
+			"strategy": "prefer_ipv4",
 		},
 		"inbounds": []any{
 			map[string]any{"type": "socks", "tag": "socks-in", "listen": "127.0.0.1", "listen_port": socksPort},
