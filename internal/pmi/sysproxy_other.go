@@ -1,6 +1,6 @@
-//go:build !darwin
+//go:build !darwin && !windows
 
-package main
+package pmi
 
 import "fmt"
 

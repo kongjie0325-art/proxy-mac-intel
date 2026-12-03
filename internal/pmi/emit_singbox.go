@@ -1,4 +1,4 @@
-package main
+package pmi
 
 import (
 	"encoding/json"
@@ -8,7 +8,7 @@ import (
 // ---------- sing-box ----------
 
 // EmitSingbox 生成 sing-box 配置（JSON）。selected 决定 selector 默认项。
-func EmitSingbox(proxies []Proxy, selected string) ([]byte, error) {
+func EmitSingbox(proxies []Proxy, selected, mode string) ([]byte, error) {
 	var outbounds []any
 	var tags []string
 
@@ -68,12 +68,8 @@ func EmitSingbox(proxies []Proxy, selected string) ([]byte, error) {
 					"download_detour": "direct",
 				},
 			},
-			"rules": []any{
-				map[string]any{"action": "sniff"},
-				map[string]any{"ip_is_private": true, "outbound": "direct"},
-				map[string]any{"rule_set": "geoip-cn", "outbound": "direct"},
-			},
-			"final": "PROXY", "auto_detect_interface": true,
+			"rules": singboxRules(mode),
+			"final": singboxFinal(mode), "auto_detect_interface": true,
 			// sing-box 1.12+ 要求显式指定解析域名的 DNS（否则 deprecation 直接 FATAL）
 			"default_domain_resolver": "dns-local",
 		},
@@ -160,6 +156,22 @@ func singboxOutbound(p Proxy) (any, bool) {
 		return nil, false
 	}
 	return ob, true
+}
+
+// singboxRules / singboxFinal：rule 模式下国内直连，global 全走代理，direct 全直连。
+func singboxRules(mode string) []any {
+	rules := []any{map[string]any{"action": "sniff"}, map[string]any{"ip_is_private": true, "outbound": "direct"}}
+	if mode == "rule" {
+		rules = append(rules, map[string]any{"rule_set": "geoip-cn", "outbound": "direct"})
+	}
+	return rules
+}
+
+func singboxFinal(mode string) string {
+	if mode == "direct" {
+		return "direct"
+	}
+	return "PROXY"
 }
 
 func containsStr(list []string, s string) bool {

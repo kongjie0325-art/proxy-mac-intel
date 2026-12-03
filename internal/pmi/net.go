@@ -1,4 +1,4 @@
-package main
+package pmi
 
 import (
 	"encoding/json"

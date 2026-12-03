@@ -1,4 +1,4 @@
-package main
+package pmi
 
 import (
 	"encoding/json"
@@ -12,7 +12,7 @@ import (
 func xrayTag(i int, p Proxy) string { return fmt.Sprintf("p%02d", i) }
 
 // EmitXray 生成 Xray 配置。selected 为选中的节点名（空 = 第一个）。
-func EmitXray(proxies []Proxy, selected string) ([]byte, error) {
+func EmitXray(proxies []Proxy, selected, mode string) ([]byte, error) {
 	var outbounds []any
 	defaultTag := ""
 	var tags []string
@@ -52,11 +52,7 @@ func EmitXray(proxies []Proxy, selected string) ([]byte, error) {
 		"outbounds": outbounds,
 		"routing": map[string]any{
 			"domainStrategy": "IPIfNonMatch",
-			"rules": []any{
-				map[string]any{"type": "field", "ip": []string{"geoip:private"}, "outboundTag": "direct"},
-				map[string]any{"type": "field", "domain": []string{"geosite:cn"}, "outboundTag": "direct"},
-				map[string]any{"type": "field", "ip": []string{"geoip:cn"}, "outboundTag": "direct"},
-			},
+			"rules":          xrayRules(mode),
 			// 默认出口 = 选中的节点
 			"balancers": []any{},
 		},
@@ -64,8 +60,12 @@ func EmitXray(proxies []Proxy, selected string) ([]byte, error) {
 	}
 	// 通过 "routing.rules" 追加一条兜底规则显式指定出口，避免依赖顺序
 	routing := cfg["routing"].(map[string]any)
+	mainTag := defaultTag
+	if mode == "direct" {
+		mainTag = "direct"
+	}
 	routing["rules"] = append(routing["rules"].([]any),
-		map[string]any{"type": "field", "network": "tcp,udp", "outboundTag": defaultTag})
+		map[string]any{"type": "field", "network": "tcp,udp", "outboundTag": mainTag})
 	delete(routing, "balancers")
 	// Xray 需要 outbounds 里第一个作为默认；把选中的提到最前
 	for i, ob := range outbounds {
@@ -75,6 +75,18 @@ func EmitXray(proxies []Proxy, selected string) ([]byte, error) {
 		}
 	}
 	return json.MarshalIndent(cfg, "", "  ")
+}
+
+// xrayRules：rule 模式放行国内直连，global 只保留内网直连，direct 全直连。
+func xrayRules(mode string) []any {
+	rules := []any{map[string]any{"type": "field", "ip": []string{"geoip:private"}, "outboundTag": "direct"}}
+	if mode == "rule" {
+		rules = append(rules,
+			map[string]any{"type": "field", "domain": []string{"geosite:cn"}, "outboundTag": "direct"},
+			map[string]any{"type": "field", "ip": []string{"geoip:cn"}, "outboundTag": "direct"},
+		)
+	}
+	return rules
 }
 
 func xrayOutbound(tag string, p Proxy) (any, bool) {

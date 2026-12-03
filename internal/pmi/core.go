@@ -1,4 +1,4 @@
-package main
+package pmi
 
 import (
 	"fmt"
@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -133,17 +132,29 @@ func cmdUp(tun bool) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(bin, args...)
-	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if st.Core == "xray" {
-		// xray 的 geoip.dat / geosite.dat 与二进制放在同一目录
-		cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+filepath.Dir(bin))
+	elevated := false
+	if tun && !isAdmin() {
+		// TUN 必须管理员权限：macOS 弹系统授权框，Windows 弹 UAC
+		logf.Close()
+		if err := startElevated(bin, args, logPath(), pidPath()); err != nil {
+			return err
+		}
+		elevated = true
 	}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("启动 %s 失败: %w", st.Core, err)
+	var cmd *exec.Cmd
+	if !elevated {
+		cmd = exec.Command(bin, args...)
+		cmd.Stdout, cmd.Stderr = logf, logf
+		detach(cmd)
+		if st.Core == "xray" {
+			// xray 的 geoip.dat / geosite.dat 与二进制放在同一目录
+			cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+filepath.Dir(bin))
+		}
+		if err := cmd.Start(); err != nil {
+			return fmt.Errorf("启动 %s 失败: %w", st.Core, err)
+		}
+		_ = os.WriteFile(pidPath(), []byte(strconv.Itoa(cmd.Process.Pid)), 0o600)
 	}
-	_ = os.WriteFile(pidPath(), []byte(strconv.Itoa(cmd.Process.Pid)), 0o600)
 
 	// 等入站端口起来
 	ok := false
@@ -174,9 +185,12 @@ func stopCore() {
 	b, err := os.ReadFile(pidPath())
 	if err == nil {
 		if pid, e := strconv.Atoi(strings.TrimSpace(string(b))); e == nil {
-			_ = syscall.Kill(pid, syscall.SIGTERM)
-			time.Sleep(300 * time.Millisecond)
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			killPID(pid)
+			// TUN 模式下内核是 root/管理员进程，用户态杀不掉，需要再提权一次
+			if portOpen("127.0.0.1", socksPort) {
+				_ = killElevated(pid)
+				time.Sleep(400 * time.Millisecond)
+			}
 		}
 	}
 	_ = os.Remove(pidPath())

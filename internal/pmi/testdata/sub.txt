@@ -1,0 +1,8 @@
+vless://11111111-2222-3333-4444-555555555555@1.2.3.4:443?encryption=none&security=reality&sni=www.microsoft.com&fp=chrome&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=1a2b&type=tcp&flow=xtls-rprx-vision#Reality-TCP
+vless://11111111-2222-3333-4444-555555555555@ws.example.com:443?encryption=none&security=tls&sni=ws.example.com&type=ws&path=%2Fws&host=cdn.example.com#VLESS-WS
+vless://11111111-2222-3333-4444-555555555555@grpc.example.com:443?encryption=none&security=tls&sni=grpc.example.com&type=grpc&serviceName=gun#VLESS-gRPC
+vmess://eyJ2IjoiMiIsInBzIjoiVk1lc3MtV1MiLCJhZGQiOiJ2bS5leGFtcGxlLmNvbSIsInBvcnQiOiI0NDMiLCJpZCI6ImFhYWFhYWFhLWJiYmItY2NjYy1kZGRkLWVlZWVlZWVlZWVlZSIsImFpZCI6IjAiLCJzY3kiOiJhdXRvIiwibmV0Ijoid3MiLCJob3N0Ijoidm0uZXhhbXBsZS5jb20iLCJwYXRoIjoiL3ZtIiwidGxzIjoidGxzIiwic25pIjoidm0uZXhhbXBsZS5jb20ifQ==
+trojan://trojanpass@tj.example.com:443?sni=tj.example.com&type=ws&path=%2Ftj#Trojan-WS
+ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpzZWNyZXRwYXNz@ss.example.com:8388#SS-Node
+hysteria2://hy2pass@hy.example.com:443?sni=hy.example.com&insecure=1#Hy2-Node
+tuic://11111111-2222-3333-4444-555555555555:tuicpass@tuic.example.com:443?sni=tuic.example.com&alpn=h3&congestion_control=bbr#TUIC-Node

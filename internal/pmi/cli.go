@@ -3,7 +3,7 @@
 // 面向 macOS 12–15 的 Intel(x86_64) 机器的代理客户端配套工具：
 // 把 v2ray/anywhere 风格订阅（vless:// vmess:// trojan:// ss:// hysteria2:// tuic://）
 // 转成 mihomo / sing-box / Xray 三份配置，并负责起停内核、切换系统代理。
-package main
+package pmi
 
 import (
 	"fmt"
@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 func usage() {
 	fmt.Printf(`pmi %s —— macOS Intel 代理工具（mihomo / sing-box / Xray 三内核）
@@ -31,7 +31,7 @@ func usage() {
 `, version, appDir())
 }
 
-func main() {
+func Main() {
 	if len(os.Args) < 2 {
 		usage()
 		os.Exit(2)

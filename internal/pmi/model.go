@@ -1,4 +1,4 @@
-package main
+package pmi
 
 import (
 	"encoding/base64"
@@ -13,38 +13,38 @@ import (
 // Proxy 是与内核无关的统一节点模型。订阅里的各协议链接先解析到这里，
 // 再由各自的 emitter 产出对应内核的配置。
 type Proxy struct {
-	Name   string
-	Type   string // vless | vmess | trojan | ss | hysteria2 | tuic
-	Server string
-	Port   int
+	Name   string `json:"name"`
+	Type   string `json:"type"` // vless | vmess | trojan | ss | hysteria2 | tuic
+	Server string `json:"server"`
+	Port   int    `json:"port"`
 
-	UUID     string
-	Password string
-	Method   string
-	AlterID  int
+	UUID     string `json:"uuid,omitempty"`
+	Password string `json:"password,omitempty"`
+	Method   string `json:"method,omitempty"`
+	AlterID  int    `json:"alter_id,omitempty"`
 
-	TLS         bool
-	SNI         string
-	ALPN        []string
-	Fingerprint string
-	Insecure    bool
+	TLS         bool     `json:"tls,omitempty"`
+	SNI         string   `json:"sni,omitempty"`
+	ALPN        []string `json:"alpn,omitempty"`
+	Fingerprint string   `json:"fingerprint,omitempty"`
+	Insecure    bool     `json:"insecure,omitempty"`
 
-	Reality   bool
-	PublicKey string
-	ShortID   string
+	Reality   bool   `json:"reality,omitempty"`
+	PublicKey string `json:"public_key,omitempty"`
+	ShortID   string `json:"short_id,omitempty"`
 
-	Flow string
+	Flow string `json:"flow,omitempty"`
 
-	Network     string // tcp | ws | grpc | http | httpupgrade
-	WSPath      string
-	WSHost      string
-	GRPCService string
+	Network     string `json:"network,omitempty"` // tcp | ws | grpc | http | httpupgrade
+	WSPath      string `json:"ws_path,omitempty"`
+	WSHost      string `json:"ws_host,omitempty"`
+	GRPCService string `json:"grpc_service,omitempty"`
 
-	Obfs         string
-	ObfsPassword string
+	Obfs         string `json:"obfs,omitempty"`
+	ObfsPassword string `json:"obfs_password,omitempty"`
 
-	CongestionControl string
-	UDPRelayMode      string
+	CongestionControl string `json:"congestion_control,omitempty"`
+	UDPRelayMode      string `json:"udp_relay_mode,omitempty"`
 }
 
 // ParseSubscription 把订阅正文解析成节点列表。

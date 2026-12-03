@@ -1,4 +1,4 @@
-package main
+package pmi
 
 import (
 	"encoding/json"
@@ -13,6 +13,7 @@ import (
 type State struct {
 	Core     string            `json:"core"`     // mihomo | singbox | xray
 	Selected map[string]string `json:"selected"` // 各内核下选中的节点名
+	Mode     string            `json:"mode"` // rule | global | direct
 	Tun      bool              `json:"tun"`
 	ClashSub bool              `json:"clash_sub"` // 订阅本身就是 Clash 配置，直接当 mihomo 用
 }
@@ -92,6 +93,11 @@ func loadState() State {
 	if st.Core == "" {
 		st.Core = "mihomo"
 	}
+	switch st.Mode {
+	case "rule", "global", "direct":
+	default:
+		st.Mode = "rule"
+	}
 	return st
 }
 
@@ -116,21 +122,21 @@ func regen() error {
 	if err != nil {
 		return err
 	}
-	if y, err := EmitMihomo(nodes); err == nil {
+	if y, err := EmitMihomo(nodes, st.Mode); err == nil {
 		if err := os.WriteFile(configPathFor("mihomo"), []byte(y), 0o600); err != nil {
 			return err
 		}
 	} else if st.Core == "mihomo" {
 		return err
 	}
-	if j, err := EmitSingbox(nodes, st.Selected["singbox"]); err == nil {
+	if j, err := EmitSingbox(nodes, st.Selected["singbox"], st.Mode); err == nil {
 		if err := os.WriteFile(configPathFor("singbox"), j, 0o600); err != nil {
 			return err
 		}
 	} else if st.Core == "singbox" {
 		return err
 	}
-	if j, err := EmitXray(nodes, st.Selected["xray"]); err == nil {
+	if j, err := EmitXray(nodes, st.Selected["xray"], st.Mode); err == nil {
 		if err := os.WriteFile(configPathFor("xray"), j, 0o600); err != nil {
 			return err
 		}
@@ -146,10 +152,20 @@ func coreBin(core string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("未知内核 %q（可选 mihomo / singbox / xray）", core)
 	}
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
 	if exe, err := os.Executable(); err == nil {
-		cand := filepath.Join(filepath.Dir(exe), name)
-		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
-			return cand, nil
+		dir := filepath.Dir(exe)
+		// 同目录（dmg/portable 布局）：macOS 的 .app 里内核放 Resources/bin
+		for _, cand := range []string{
+			filepath.Join(dir, name),
+			filepath.Join(dir, "..", "Resources", "bin", name),
+			filepath.Join(dir, "bin", name),
+		} {
+			if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+				return cand, nil
+			}
 		}
 	}
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {

@@ -1,4 +1,4 @@
-package main
+package pmi
 
 import (
 	"encoding/base64"
@@ -74,7 +74,7 @@ func TestParseBase64Subscription(t *testing.T) {
 
 func TestEmitMihomoValid(t *testing.T) {
 	nodes, _ := ParseSubscription([]byte(strings.Join(fixtures(), "\n")))
-	out, err := EmitMihomo(nodes)
+	out, err := EmitMihomo(nodes, "rule")
 	if err != nil {
 		t.Fatalf("EmitMihomo: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestEmitMihomoValid(t *testing.T) {
 
 func TestEmitSingboxValid(t *testing.T) {
 	nodes, _ := ParseSubscription([]byte(strings.Join(fixtures(), "\n")))
-	out, err := EmitSingbox(nodes, "AUTO")
+	out, err := EmitSingbox(nodes, "AUTO", "rule")
 	if err != nil {
 		t.Fatalf("EmitSingbox: %v", err)
 	}
@@ -104,7 +104,7 @@ func TestEmitSingboxValid(t *testing.T) {
 
 func TestEmitXrayValid(t *testing.T) {
 	nodes, _ := ParseSubscription([]byte(strings.Join(fixtures(), "\n")))
-	out, err := EmitXray(nodes, "")
+	out, err := EmitXray(nodes, "", "rule")
 	if err != nil {
 		t.Fatalf("EmitXray: %v", err)
 	}
