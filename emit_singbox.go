@@ -48,8 +48,9 @@ func EmitSingbox(proxies []Proxy, selected string) ([]byte, error) {
 				map[string]any{"type": "udp", "tag": "dns-local", "server": "223.5.5.5", "detour": "direct"},
 				map[string]any{"type": "https", "tag": "dns-remote", "server": "1.1.1.1", "detour": "PROXY"},
 			},
-			"rules":    []any{map[string]any{"outbound": "any", "server": "dns-remote"}},
-			"final":    "dns-local",
+			// 不写 rules：DNS 规则里的 outbound 匹配项在 1.12+ 已弃用（会直接 FATAL）。
+			// 用户查询统一走 dns-remote；内核自己解析代理服务器域名时用 route.default_domain_resolver(dns-local)。
+			"final":    "dns-remote",
 			"strategy": "prefer_ipv4",
 		},
 		"inbounds": []any{
