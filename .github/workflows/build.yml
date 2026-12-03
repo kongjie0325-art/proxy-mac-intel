@@ -1,0 +1,115 @@
+name: Build macOS Intel DMG
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # jpackage/内核都是 darwin-amd64 原生包，统一在 Intel runner 上跑，
+    # 顺便让三个内核在这里做真实配置校验（不是看文件长得像就算过）
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Unit tests
+        run: go test ./... -v 2>&1 | tail -30
+
+      - name: Build pmi (darwin/amd64)
+        run: |
+          set -euo pipefail
+          mkdir -p dist cores
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/pmi .
+          file dist/pmi
+          # 必须真的是 x86_64，否则后面的 dmg 就是错的
+          file dist/pmi | grep -q 'Mach-O 64-bit x86_64'
+
+      - name: Fetch cores (mihomo / sing-box / Xray)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api() { curl -sH "Accept: application/vnd.github+json" "$1"; }
+
+          MIHOMO_URL=$(api https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
+            | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name'].startswith('mihomo-darwin-amd64-compatible-') and a['name'].endswith('.gz')][0])")
+          echo "mihomo: $MIHOMO_URL"
+          curl -sL "$MIHOMO_URL" -o /tmp/mihomo.gz && gunzip -f /tmp/mihomo.gz && mv /tmp/mihomo dist/mihomo
+
+          SB_URL=$(api https://api.github.com/repos/SagerNet/sing-box/releases/latest \
+            | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if 'darwin-amd64' in a['name'] and a['name'].endswith('.tar.gz')][0])")
+          echo "sing-box: $SB_URL"
+          curl -sL "$SB_URL" -o /tmp/sb.tgz && tar xzf /tmp/sb.tgz -C /tmp && cp /tmp/sing-box-*/sing-box dist/sing-box
+
+          XRAY_URL=$(api https://api.github.com/repos/XTLS/Xray-core/releases/latest \
+            | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name']=='Xray-macos-64.zip'][0])")
+          echo "xray: $XRAY_URL"
+          curl -sL "$XRAY_URL" -o /tmp/xray.zip && unzip -oq /tmp/xray.zip xray -d dist
+
+          chmod +x dist/mihomo dist/sing-box dist/xray
+          for b in pmi mihomo sing-box xray; do
+            printf '%-10s ' "$b"; file -b "dist/$b" | cut -d, -f1
+          done
+          for b in mihomo sing-box xray; do
+            file "dist/$b" | grep -q 'x86_64' || { echo "!! $b 不是 x86_64"; exit 1; }
+          done
+
+      - name: Validate generated configs with real cores
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pmi-cfg
+          PMI_TEST_OUT=/tmp/pmi-cfg go test ./... -run 'TestEmit' -v
+          ls -l /tmp/pmi-cfg
+
+          echo "== mihomo -t =="
+          "$GITHUB_WORKSPACE/dist/mihomo" -t -f /tmp/pmi-cfg/mihomo.yaml -d /tmp
+
+          echo "== sing-box check =="
+          "$GITHUB_WORKSPACE/dist/sing-box" check -c /tmp/pmi-cfg/singbox.json
+
+          echo "== xray -test =="
+          "$GITHUB_WORKSPACE/dist/xray" run -test -c /tmp/pmi-cfg/xray.json
+          echo "三个内核都接受了各自配置"
+
+      - name: Package DMG
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ "$VERSION" = "main" ] && VERSION="0.0.0-dev" || true
+          rm -rf stage && mkdir -p stage
+          cp dist/pmi dist/mihomo dist/sing-box dist/xray stage/
+          cp package/Install.command stage/
+          chmod +x stage/Install.command stage/pmi stage/mihomo stage/sing-box stage/xray
+          cp package/README-dmg.txt stage/README.txt
+          ln -s /Applications stage/Applications 2>/dev/null || true
+          hdiutil create -volname "PMI" -srcfolder stage -ov -format UDZO "dist/pmi-macos-x64-${VERSION}.dmg"
+          shasum -a 256 dist/pmi-macos-x64-${VERSION}.dmg | tee dist/SHA256SUMS.txt
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pmi-macos-x64-dmg
+          path: |
+            dist/pmi-macos-x64-*.dmg
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Attach to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${VERSION}" dist/pmi-macos-x64-*.dmg dist/SHA256SUMS.txt \
+            --title "PMI ${VERSION} (macOS Intel)" \
+            --notes "macOS 12–15 / Intel(x86_64) 代理客户端：pmi + mihomo + sing-box + Xray 三内核，详见 README。"
