@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/kongjie0325-art/proxy-mac-intel/internal/i18n"
 )
 
 // 本文件是给 GUI 用的统一入口：CLI 的 cmd* 都直接 print，
@@ -40,6 +42,7 @@ type StatusView struct {
 	SocksPort      int               `json:"socks_port"`
 	HTTPPort       int               `json:"http_port"`
 	APIPort        int               `json:"api_port"`
+	Lang           string            `json:"lang"`
 }
 
 // Snapshot 汇总当前状态；任何单项失败都不应让整个面板报错。
@@ -50,6 +53,7 @@ func Snapshot() StatusView {
 		Selected: st.Selected, ClashSub: st.ClashSub, Dir: appDir(),
 		CanTun: st.Core != "xray", Platform: goos(),
 		SocksPort: socksPort, HTTPPort: httpPort, APIPort: apiPort,
+		Lang:        i18n.Lang(),
 	}
 	v.Running = portOpen("127.0.0.1", socksPort)
 	if n, err := loadNodes(); err == nil {
@@ -91,7 +95,7 @@ func ListNodes() ([]NodeView, error) {
 func ApplyText(text string) (int, error) {
 	body := []byte(strings.TrimSpace(text))
 	if len(body) == 0 {
-		return 0, fmt.Errorf("内容为空")
+		return 0, fmt.Errorf("%s", i18n.T("api.err.empty"))
 	}
 	st := loadState()
 	if looksLikeClash(body) {
@@ -106,7 +110,7 @@ func ApplyText(text string) (int, error) {
 	}
 	nodes, err := ParseSubscription(body)
 	if err != nil {
-		return 0, fmt.Errorf("解析失败: %w", err)
+		return 0, fmt.Errorf(i18n.T("api.err.parse_fail"), err)
 	}
 	st.ClashSub = false
 	if err := saveNodes(nodes); err != nil {
@@ -159,11 +163,11 @@ func SetCore(core string) error {
 	switch core {
 	case "mihomo", "singbox", "xray":
 	default:
-		return fmt.Errorf("内核只能是 mihomo / singbox / xray")
+		return fmt.Errorf("%s", i18n.T("api.err.core_invalid"))
 	}
 	st := loadState()
 	if st.ClashSub && core != "mihomo" {
-		return fmt.Errorf("当前订阅是 Clash 格式，只能跑 mihomo")
+		return fmt.Errorf("%s", i18n.T("api.err.clash_requires_mihomo"))
 	}
 	wasRunning := portOpen("127.0.0.1", socksPort)
 	st.Core = core
@@ -187,7 +191,7 @@ func SetMode(mode string) error {
 	switch mode {
 	case "rule", "global", "direct":
 	default:
-		return fmt.Errorf("模式只能是 rule / global / direct")
+		return fmt.Errorf("%s", i18n.T("api.err.mode_invalid"))
 	}
 	st := loadState()
 	wasRunning := portOpen("127.0.0.1", socksPort)
@@ -208,7 +212,7 @@ func SetMode(mode string) error {
 func SetNode(name string) error {
 	st := loadState()
 	if st.ClashSub {
-		return fmt.Errorf("Clash 订阅请在其 proxy-groups 里选节点")
+		return fmt.Errorf("%s", i18n.T("api.err.clash_groups"))
 	}
 	nodes, err := loadNodes()
 	if err != nil {
@@ -222,7 +226,7 @@ func SetNode(name string) error {
 		}
 	}
 	if !ok {
-		return fmt.Errorf("没有叫 %q 的节点", name)
+		return fmt.Errorf(i18n.T("api.err.no_node"), name)
 	}
 	wasRunning := portOpen("127.0.0.1", socksPort)
 	st.Selected[st.Core] = name
@@ -242,7 +246,7 @@ func SetNode(name string) error {
 func Up(tun bool) error {
 	st := loadState()
 	if tun && st.Core == "xray" {
-		return fmt.Errorf("Xray 不支持 TUN，请切到 mihomo 或 sing-box")
+		return fmt.Errorf("%s", i18n.T("api.err.xray_no_tun"))
 	}
 	if err := regen(); err != nil {
 		return err
@@ -257,10 +261,10 @@ func Down() error { return cmdDown() }
 func TestAll() (map[string]int, error) {
 	st := loadState()
 	if st.Core != "mihomo" || st.ClashSub {
-		return nil, fmt.Errorf("延迟测试只支持 mihomo 的非 Clash 订阅")
+		return nil, fmt.Errorf("%s", i18n.T("api.err.test_unsupported"))
 	}
 	if !portOpen("127.0.0.1", apiPort) {
-		return nil, fmt.Errorf("先开启代理再测速")
+		return nil, fmt.Errorf("%s", i18n.T("api.err.test_not_running"))
 	}
 	nodes, err := loadNodes()
 	if err != nil {

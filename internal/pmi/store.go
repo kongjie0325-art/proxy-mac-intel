@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
+
+	"github.com/kongjie0325-art/proxy-mac-intel/internal/i18n"
 )
 
 // State 保存在配置目录里，记录用户选择与运行状态（不记录订阅地址，避免泄露）。
@@ -16,6 +19,40 @@ type State struct {
 	Mode     string            `json:"mode"` // rule | global | direct
 	Tun      bool              `json:"tun"`
 	ClashSub bool              `json:"clash_sub"` // 订阅本身就是 Clash 配置，直接当 mihomo 用
+	Lang     string            `json:"lang"`      // 界面语言：en | zh-CN（空 = 按环境自动识别）
+}
+
+// CurrentLang 返回当前界面语言。
+func CurrentLang() string { return i18n.Lang() }
+
+// AvailableLangs 返回内嵌的语言列表。
+func AvailableLangs() []string { return i18n.Available() }
+
+// SetLang 切换界面语言并持久化到 state.json。
+func SetLang(tag string) (string, error) {
+	n := i18n.Normalize(tag)
+	if n == "" {
+		return "", fmt.Errorf("%s", i18n.T("cli.lang.unknown", tag, strings.Join(AvailableLangs(), ", ")))
+	}
+	st := loadState()
+	st.Lang = n
+	if err := saveState(st); err != nil {
+		return "", err
+	}
+	i18n.SetLang(n)
+	return n, nil
+}
+
+// applyLang 按「配置文件 > 环境 > 系统 Locale > 英文」的顺序确定语言。
+func applyLang(st State) {
+	if i18n.Pinned() {
+		return
+	}
+	if n := i18n.Normalize(st.Lang); n != "" {
+		i18n.SetLang(n)
+		return
+	}
+	i18n.SetLang(i18n.DetectEnvironment())
 }
 
 func appDir() string {
@@ -64,14 +101,14 @@ func saveNodes(n []Proxy) error {
 func loadNodes() ([]Proxy, error) {
 	b, err := os.ReadFile(nodesPath())
 	if err != nil {
-		return nil, errors.New("还没有节点，先跑 pmi import <订阅>")
+		return nil, errors.New(i18n.T("core.err.no_nodes"))
 	}
 	var n []Proxy
 	if err := json.Unmarshal(b, &n); err != nil {
-		return nil, fmt.Errorf("nodes.json 损坏: %w", err)
+		return nil, fmt.Errorf(i18n.T("core.err.nodes_corrupt"), err)
 	}
 	if len(n) == 0 {
-		return nil, errors.New("节点列表为空，重新 import")
+		return nil, errors.New(i18n.T("core.err.nodes_empty"))
 	}
 	return n, nil
 }
@@ -82,6 +119,7 @@ func loadState() State {
 	if err == nil {
 		_ = json.Unmarshal(b, &st)
 	}
+	applyLang(st)
 	if st.Selected == nil {
 		st.Selected = map[string]string{}
 	}

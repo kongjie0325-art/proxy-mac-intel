@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kongjie0325-art/proxy-mac-intel/internal/i18n"
 )
 
 // ---------- import ----------
@@ -35,16 +37,16 @@ func cmdImport(src string) error {
 		if err := os.WriteFile(configPathFor("mihomo"), body, 0o600); err != nil {
 			return err
 		}
-		fmt.Printf("已识别为 Clash 配置订阅（%d 字节），已写入 %s\n内核固定为 mihomo\n", len(body), configPathFor("mihomo"))
+		fmt.Printf(i18n.T("core.import.clash_ok")+"\n", len(body), configPathFor("mihomo"))
 		return nil
 	}
 	nodes, err := ParseSubscription(body)
 	if err != nil {
-		label := "订阅"
+		label := i18n.T("core.import.label_sub")
 		if isFile {
-			label = "文件"
+			label = i18n.T("core.import.label_file")
 		}
-		return fmt.Errorf("%s解析失败: %w", label, err)
+		return fmt.Errorf(i18n.T("core.import.parse_fail"), label, err)
 	}
 	st.ClashSub = false
 	if err := saveNodes(nodes); err != nil {
@@ -56,15 +58,15 @@ func cmdImport(src string) error {
 	if err := regen(); err != nil {
 		return err
 	}
-	fmt.Printf("导入 %d 个节点\n", len(nodes))
+	fmt.Printf(i18n.T("core.import.done")+"\n", len(nodes))
 	for i, n := range nodes {
 		if i >= 30 {
-			fmt.Printf("  … 其余 %d 个省略\n", len(nodes)-30)
+			fmt.Printf(i18n.T("core.import.more")+"\n", len(nodes)-30)
 			break
 		}
 		fmt.Printf("  [%02d] %-28s %-10s %s:%d\n", i+1, truncate(n.Name, 28), n.Type, n.Server, n.Port)
 	}
-	fmt.Printf("\n已生成三份配置：\n  mihomo  %s\n  singbox %s\n  xray    %s\n",
+	fmt.Printf(i18n.T("core.import.configs")+"\n",
 		configPathFor("mihomo"), configPathFor("singbox"), configPathFor("xray"))
 	return nil
 }
@@ -75,7 +77,7 @@ func readSource(src string) ([]byte, bool, error) {
 	}
 	b, err := os.ReadFile(src)
 	if err != nil {
-		return nil, false, fmt.Errorf("既不是可访问的 URL，也读不到文件: %w", err)
+		return nil, false, fmt.Errorf(i18n.T("core.src.bad_source"), err)
 	}
 	return b, true, nil
 }
@@ -96,7 +98,7 @@ func cmdUp(tun bool) error {
 		cfg = configPathFor("mihomo")
 	}
 	if _, err := os.Stat(cfg); err != nil {
-		return fmt.Errorf("配置不存在（%s），先 pmi import <订阅>", cfg)
+		return fmt.Errorf(i18n.T("core.up.no_config"), cfg)
 	}
 	bin, err := coreBin(st.Core)
 	if err != nil {
@@ -105,7 +107,7 @@ func cmdUp(tun bool) error {
 	_ = cmdDown() // 幂等：先停旧的
 
 	if tun && st.Core == "xray" {
-		return fmt.Errorf("Xray 内核不支持 TUN 入站，请改用 --core mihomo 或 --core singbox")
+		return fmt.Errorf("%s", i18n.T("core.up.xray_no_tun"))
 	}
 	if tun {
 		switch st.Core {
@@ -151,7 +153,7 @@ func cmdUp(tun bool) error {
 			cmd.Env = append(os.Environ(), "XRAY_LOCATION_ASSET="+filepath.Dir(bin))
 		}
 		if err := cmd.Start(); err != nil {
-			return fmt.Errorf("启动 %s 失败: %w", st.Core, err)
+			return fmt.Errorf(i18n.T("core.up.start_fail"), st.Core, err)
 		}
 		_ = os.WriteFile(pidPath(), []byte(strconv.Itoa(cmd.Process.Pid)), 0o600)
 	}
@@ -166,12 +168,12 @@ func cmdUp(tun bool) error {
 		time.Sleep(150 * time.Millisecond)
 	}
 	if !ok {
-		return fmt.Errorf("%s 起来了但 %d 端口没监听，看日志: %s", st.Core, socksPort, logPath())
+		return fmt.Errorf(i18n.T("core.up.port_timeout"), st.Core, socksPort, logPath())
 	}
 	if err := setSystemProxy(true); err != nil {
-		fmt.Printf("警告: 内核已起，但设置系统代理失败: %v（可手动把 HTTP 代理指向 127.0.0.1:%d，SOCKS 指向 %d）\n", err, httpPort, socksPort)
+		fmt.Printf(i18n.T("core.up.sysproxy_warn")+"\n", err, httpPort, socksPort)
 	}
-	fmt.Printf("已启动: 内核=%s  SOCKS=127.0.0.1:%d  HTTP=127.0.0.1:%d  TUN=%v\n日志: %s\n",
+	fmt.Printf(i18n.T("core.up.ok")+"\n",
 		st.Core, socksPort, httpPort, tun, logPath())
 	return nil
 }
@@ -201,33 +203,33 @@ func stopCore() {
 func cmdStatus() error {
 	st := loadState()
 	running := portOpen("127.0.0.1", socksPort)
-	fmt.Printf("内核:      %s\n", st.Core)
-	fmt.Printf("配置文件:  %s\n", configPathFor(st.Core))
+	fmt.Printf(i18n.T("core.status.core")+"\n", st.Core)
+	fmt.Printf(i18n.T("core.status.config")+"\n", configPathFor(st.Core))
 	fmt.Printf("运行状态:  ")
 	if running {
-		fmt.Printf("运行中（端口 %d 已监听）\n", socksPort)
+		fmt.Printf(i18n.T("core.status.running")+"\n", socksPort)
 	} else {
-		fmt.Printf("未运行\n")
+		fmt.Printf("%s\n", i18n.T("core.status.not_running"))
 	}
 	if st.Core == "mihomo" && !st.ClashSub {
 		if sel, err := mihomoSelected(); err == nil && sel != "" {
-			fmt.Printf("当前节点:  %s\n", sel)
+			fmt.Printf(i18n.T("core.status.node")+"\n", sel)
 		}
 	} else if !st.ClashSub {
-		fmt.Printf("当前节点:  %s\n", st.Selected[st.Core])
+		fmt.Printf(i18n.T("core.status.node")+"\n", st.Selected[st.Core])
 	}
 	if on, detail := systemProxyState(); on {
-		fmt.Printf("系统代理:  已开启（%s）\n", detail)
+		fmt.Printf(i18n.T("core.status.sysproxy_on")+"\n", detail)
 	} else {
-		fmt.Printf("系统代理:  未开启\n")
+		fmt.Printf("%s\n", i18n.T("core.status.sysproxy_off"))
 	}
-	fmt.Printf("TUN:       %v\n", st.Tun)
+	fmt.Printf(i18n.T("core.status.tun")+"\n", st.Tun)
 	return nil
 }
 
 func cmdList() error {
 	if loadState().ClashSub {
-		fmt.Println("当前是 Clash 配置订阅，节点列表见 mihomo 配置")
+		fmt.Println(i18n.T("core.list.clash_note"))
 		return nil
 	}
 	nodes, err := loadNodes()
@@ -248,7 +250,7 @@ func cmdList() error {
 func cmdUse(name string) error {
 	st := loadState()
 	if st.ClashSub {
-		return fmt.Errorf("Clash 配置订阅请在 mihomo 配置里改 proxy-groups 的默认项")
+		return fmt.Errorf("%s", i18n.T("core.use.clash_note"))
 	}
 	nodes, err := loadNodes()
 	if err != nil {
@@ -262,7 +264,7 @@ func cmdUse(name string) error {
 		}
 	}
 	if !found {
-		return fmt.Errorf("没有叫 %q 的节点，pmi ls 看列表", name)
+		return fmt.Errorf(i18n.T("core.use.no_node"), name)
 	}
 	st.Selected[st.Core] = name
 	if err := saveState(st); err != nil {
@@ -271,9 +273,9 @@ func cmdUse(name string) error {
 	if err := regen(); err != nil {
 		return err
 	}
-	fmt.Printf("已切换 %s 内核到: %s\n", st.Core, name)
+	fmt.Printf(i18n.T("core.use.switched")+"\n", st.Core, name)
 	if portOpen("127.0.0.1", socksPort) {
-		fmt.Println("内核正在运行，重启后生效…")
+		fmt.Println(i18n.T("core.use.restart"))
 		return cmdUp(st.Tun)
 	}
 	return nil
@@ -282,22 +284,22 @@ func cmdUse(name string) error {
 func cmdTest() error {
 	st := loadState()
 	if st.Core != "mihomo" {
-		return fmt.Errorf("延迟测试当前只支持 mihomo（其它内核请用各自日志/面板看）")
+		return fmt.Errorf("%s", i18n.T("core.test.only_mihomo"))
 	}
 	if !portOpen("127.0.0.1", apiPort) {
-		return fmt.Errorf("mihomo 没在运行，先 pmi up")
+		return fmt.Errorf("%s", i18n.T("core.test.not_running"))
 	}
 	nodes, err := loadNodes()
 	if err != nil {
 		if st.ClashSub {
-			return fmt.Errorf("Clash 配置订阅不做逐节点测速")
+			return fmt.Errorf("%s", i18n.T("core.test.clash_note"))
 		}
 		return err
 	}
 	for _, n := range nodes {
 		d, err := mihomoDelay(n.Name)
 		if err != nil {
-			fmt.Printf("%-30s 失败: %v\n", truncate(n.Name, 30), err)
+			fmt.Printf("%-30s "+i18n.T("core.test.fail")+"\n", truncate(n.Name, 30), err)
 			continue
 		}
 		fmt.Printf("%-30s %d ms\n", truncate(n.Name, 30), d)
@@ -326,7 +328,7 @@ func truncate(s string, n int) string {
 
 func mustDarwin(what string) error {
 	if runtime.GOOS != "darwin" {
-		return fmt.Errorf("%s 只在 macOS 上可用（当前 %s）", what, runtime.GOOS)
+		return fmt.Errorf(i18n.T("core.err.darwin_only"), what, runtime.GOOS)
 	}
 	return nil
 }

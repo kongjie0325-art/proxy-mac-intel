@@ -1,52 +1,82 @@
-// Package main —— pmi (proxy-mac-intel)
+// Package pmi —— pmi (proxy-mac-intel)
 //
 // 面向 macOS 12–15 的 Intel(x86_64) 机器的代理客户端配套工具：
 // 把 v2ray/anywhere 风格订阅（vless:// vmess:// trojan:// ss:// hysteria2:// tuic://）
 // 转成 mihomo / sing-box / Xray 三份配置，并负责起停内核、切换系统代理。
+//
+// 界面文案全部走 internal/i18n（英文 / 简体中文），可用 --lang 或 `pmi lang` 切换。
 package pmi
 
 import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/kongjie0325-art/proxy-mac-intel/internal/i18n"
 )
 
-const version = "0.3.0"
+const version = "0.4.0"
 
 func usage() {
-	fmt.Printf(`pmi %s —— macOS Intel 代理工具（mihomo / sing-box / Xray 三内核）
+	fmt.Printf(i18n.T("cli.usage"), version, appDir())
+}
 
-用法:
-  pmi import <订阅URL或文件>        拉取订阅，生成三份配置
-  pmi core <mihomo|singbox|xray>   选择默认内核（也能 up 时用 --core 临时指定）
-  pmi up [--core X] [--tun]        启动内核并接管系统代理（--tun 走 TUN，需 sudo）
-  pmi down                         撤销系统代理并停止内核
-  pmi status                       运行状态 / 系统代理 / 当前节点
-  pmi ls                           列出全部节点
-  pmi use <节点名|AUTO|DIRECT>     切换选中节点（重启后生效）
-  pmi test                         逐节点延迟测试（仅 mihomo）
-  pmi config                       打印当前内核的配置路径
+// langFromArgs 提前解析 --lang，使后续所有输出都用目标语言。
+func langFromArgs(args []string) string {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--lang" && i+1 < len(args):
+			return args[i+1]
+		case strings.HasPrefix(a, "--lang="):
+			return strings.TrimPrefix(a, "--lang=")
+		}
+	}
+	return ""
+}
 
-目录: %s
-`, version, appDir())
+// stripLangFlag 把 --lang 从参数里摘掉，避免干扰子命令解析。
+func stripLangFlag(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--lang":
+			i++ // 跳过它的值
+		case strings.HasPrefix(a, "--lang="):
+			// 跳过
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func Main() {
+	// 先定语言：--lang（显式）> 配置 > 环境 > 系统 Locale > 英文。
+	// 必须在任何输出（包括 usage）之前完成，否则首屏会串语言。
+	if tag := langFromArgs(os.Args[1:]); tag != "" {
+		if n := i18n.Normalize(tag); n != "" {
+			i18n.PinLang(n) // 显式指定优先于配置与环境
+		}
+	}
+	_ = loadState() // 触发 applyLang（Pinned 时不会覆盖 --lang）
+
 	if len(os.Args) < 2 {
 		usage()
 		os.Exit(2)
 	}
-	args := os.Args[2:]
+	args := stripLangFlag(os.Args[2:])
 	var err error
 	switch os.Args[1] {
 	case "import":
 		if len(args) < 1 {
-			fatal("import 需要订阅链接或文件路径")
+			fatal(i18n.T("cli.err.import_target"))
 		}
 		err = cmdImport(args[0])
 	case "core":
 		if len(args) < 1 {
-			fatal("core 需要内核名：mihomo / singbox / xray")
+			fatal(i18n.T("cli.err.core_target"))
 		}
 		err = cmdSetCore(args[0])
 	case "up":
@@ -65,13 +95,15 @@ func Main() {
 		err = cmdList()
 	case "use":
 		if len(args) < 1 {
-			fatal("use 需要节点名")
+			fatal(i18n.T("cli.err.use_target"))
 		}
 		err = cmdUse(args[0])
 	case "test":
 		err = cmdTest()
 	case "config":
 		fmt.Println(configPathFor(loadState().Core))
+	case "lang":
+		err = cmdLang(args)
 	case "-v", "--version", "version":
 		fmt.Printf("pmi %s\n", version)
 	default:
@@ -81,6 +113,23 @@ func Main() {
 	if err != nil {
 		fatal(err.Error())
 	}
+}
+
+// cmdLang 查看或切换界面语言：pmi lang / pmi lang zh-CN / pmi lang en
+func cmdLang(args []string) error {
+	avail := strings.Join(AvailableLangs(), ", ")
+	if len(args) == 0 {
+		fmt.Printf(i18n.T("cli.lang.current")+"\n", CurrentLang())
+		fmt.Printf(i18n.T("cli.lang.available")+"\n", avail)
+		return nil
+	}
+	n, err := SetLang(args[0])
+	_ = n
+	if err != nil {
+		return fmt.Errorf(i18n.T("cli.lang.unknown"), args[0], avail)
+	}
+	fmt.Printf(i18n.T("cli.lang.set")+"\n", n)
+	return nil
 }
 
 func parseUpFlags(args []string) (core string, tun bool) {
@@ -103,24 +152,24 @@ func cmdSetCore(core string) error {
 	switch core {
 	case "mihomo", "singbox", "xray":
 	default:
-		return fmt.Errorf("内核只能是 mihomo / singbox / xray，收到 %q", core)
+		return fmt.Errorf(i18n.T("cli.err.core_invalid"), core)
 	}
 	st := loadState()
 	if st.ClashSub && core != "mihomo" {
-		return fmt.Errorf("当前订阅是 Clash 格式，只能跑 mihomo")
+		return fmt.Errorf("%s", i18n.T("cli.err.clash_requires_mihomo"))
 	}
 	st.Core = core
 	if err := saveState(st); err != nil {
 		return err
 	}
 	if _, err := coreBin(core); err != nil {
-		fmt.Printf("提示: %v\n", err)
+		fmt.Printf(i18n.T("cli.hint")+"\n", err)
 	}
-	fmt.Printf("默认内核已设为 %s，配置: %s\n", core, configPathFor(core))
+	fmt.Printf(i18n.T("cli.core_set")+"\n", core, configPathFor(core))
 	return nil
 }
 
 func fatal(msg string) {
-	fmt.Fprintf(os.Stderr, "错误: %s\n", msg)
+	fmt.Fprintf(os.Stderr, i18n.T("cli.err_prefix")+"\n", msg)
 	os.Exit(1)
 }

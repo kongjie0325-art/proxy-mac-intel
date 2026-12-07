@@ -10,6 +10,7 @@ import (
 
 	"fyne.io/systray"
 
+	"github.com/kongjie0325-art/proxy-mac-intel/internal/i18n"
 	"github.com/kongjie0325-art/proxy-mac-intel/internal/pmi"
 )
 
@@ -34,28 +35,40 @@ func trayReady(h trayHandlers) {
 	}
 	systray.SetTooltip("PMI " + h.Version)
 
-	mOpen := systray.AddMenuItem("打开面板", "打开控制面板")
-	mPower := systray.AddMenuItem("开启代理", "一键开关")
+	mOpen := systray.AddMenuItem(i18n.T("tray.open"), i18n.T("tray.open_tip"))
+	mPower := systray.AddMenuItem(i18n.T("tray.power_on"), i18n.T("tray.power_tip"))
 	systray.AddSeparator()
 
-	mMode := systray.AddMenuItem("代理模式", "规则 / 全局 / 直连")
-	mRule := mMode.AddSubMenuItemCheckbox("规则模式", "国内直连，其余走代理", true)
-	mGlobal := mMode.AddSubMenuItemCheckbox("全局模式", "全部走代理", false)
-	mDirect := mMode.AddSubMenuItemCheckbox("直连模式", "不代理", false)
+	mMode := systray.AddMenuItem(i18n.T("tray.mode"), i18n.T("tray.mode_tip"))
+	mRule := mMode.AddSubMenuItemCheckbox(i18n.T("tray.rule"), i18n.T("tray.rule_tip"), true)
+	mGlobal := mMode.AddSubMenuItemCheckbox(i18n.T("tray.global"), i18n.T("tray.global_tip"), false)
+	mDirect := mMode.AddSubMenuItemCheckbox(i18n.T("tray.direct"), i18n.T("tray.direct_tip"), false)
 
-	mCore := systray.AddMenuItem("内核", "mihomo / sing-box / Xray")
-	mMihomo := mCore.AddSubMenuItemCheckbox("mihomo", "协议最全", true)
+	mCore := systray.AddMenuItem(i18n.T("tray.core"), i18n.T("tray.core_tip"))
+	mMihomo := mCore.AddSubMenuItemCheckbox("mihomo", i18n.T("tray.mihomo_tip"), true)
 	mSingbox := mCore.AddSubMenuItemCheckbox("sing-box", "", false)
-	mXray := mCore.AddSubMenuItemCheckbox("Xray", "不支持 hysteria2/tuic", false)
+	mXray := mCore.AddSubMenuItemCheckbox("Xray", i18n.T("tray.xray_tip"), false)
 
-	mTun := systray.AddMenuItemCheckbox("TUN 全局", "需管理员权限", false)
+	mTun := systray.AddMenuItemCheckbox(i18n.T("tray.tun"), i18n.T("tray.tun_tip"), false)
 	systray.AddSeparator()
-	mQuit := systray.AddMenuItem("退出", "")
+
+	// 语言二级菜单：切换后立即生效并持久化到 state.json
+	mLang := systray.AddMenuItem(i18n.T("tray.lang"), "")
+	langItems := map[string]*systray.MenuItem{}
+	for _, tag := range pmi.AvailableLangs() {
+		label := i18n.T("tray.lang_en")
+		if tag == i18n.ZHCN {
+			label = i18n.T("tray.lang_zh")
+		}
+		langItems[tag] = mLang.AddSubMenuItemCheckbox(label, "", tag == pmi.CurrentLang())
+	}
+	systray.AddSeparator()
+	mQuit := systray.AddMenuItem(i18n.T("tray.quit"), "")
 
 	apply := func(err error) {
 		if err != nil {
 			systray.SetTitle("⚠︎")
-			systray.SetTooltip("PMI: " + err.Error())
+			systray.SetTooltip(fmt.Sprintf(i18n.T("tray.tip_error"), err.Error()))
 			return
 		}
 		systray.SetTitle("")
@@ -66,12 +79,17 @@ func trayReady(h trayHandlers) {
 	go func() {
 		for {
 			s := pmi.Snapshot()
-			if s.Running {
-				mPower.SetTitle("关闭代理")
-				systray.SetTooltip(fmt.Sprintf("PMI 已连接 · %s", s.CurrentNode))
+			if s.Running && s.Tun {
+				mPower.SetTitle(i18n.T("tray.power_on_tun"))
+			} else if s.Running {
+				mPower.SetTitle(i18n.T("tray.power_off"))
 			} else {
-				mPower.SetTitle("开启代理")
-				systray.SetTooltip("PMI 未连接")
+				mPower.SetTitle(i18n.T("tray.power_on"))
+			}
+			if s.Running {
+				systray.SetTooltip(fmt.Sprintf(i18n.T("tray.tip_connected"), s.CurrentNode))
+			} else {
+				systray.SetTooltip(i18n.T("tray.tip_disconnected"))
 			}
 			setCheck(mRule, s.Mode == "rule")
 			setCheck(mGlobal, s.Mode == "global")
@@ -80,8 +98,8 @@ func trayReady(h trayHandlers) {
 			setCheck(mSingbox, s.Core == "singbox")
 			setCheck(mXray, s.Core == "xray")
 			setCheck(mTun, s.Tun)
-			if s.Running && s.Tun {
-				mPower.SetTitle("关闭代理 (TUN)")
+			for tag, item := range langItems {
+				setCheck(item, tag == pmi.CurrentLang())
 			}
 			time.Sleep(2 * time.Second)
 		}
@@ -112,7 +130,7 @@ func trayReady(h trayHandlers) {
 		case <-mTun.ClickedCh:
 			s := pmi.Snapshot()
 			if !s.CanTun {
-				systray.SetTooltip("Xray 内核不支持 TUN")
+				systray.SetTooltip(i18n.T("tray.tun_unsupported"))
 				continue
 			}
 			apply(pmi.Up(!s.Tun))
@@ -121,6 +139,47 @@ func trayReady(h trayHandlers) {
 			systray.Quit()
 			return
 		}
+		// 语言菜单点击（单独处理，避免和上面的 select 抢）
+		for tag, item := range langItems {
+			select {
+			case <-item.ClickedCh:
+				if _, err := pmi.SetLang(tag); err != nil {
+					apply(err)
+				} else {
+					relabelTray(mOpen, mPower, mMode, mRule, mGlobal, mDirect, mCore, mTun, mQuit, mLang, langItems)
+				}
+			default:
+			}
+		}
+	}
+}
+
+// relabelTray 在语言切换后立即重刷菜单文案（systray 不支持动态本地化，只能逐项重设）。
+func relabelTray(mOpen, mPower, mMode, mRule, mGlobal, mDirect, mCore, mTun, mQuit, mLang *systray.MenuItem, langItems map[string]*systray.MenuItem) {
+	mOpen.SetTitle(i18n.T("tray.open"))
+	mOpen.SetTooltip(i18n.T("tray.open_tip"))
+	mPower.SetTitle(i18n.T("tray.power_off"))
+	mPower.SetTooltip(i18n.T("tray.power_tip"))
+	mMode.SetTitle(i18n.T("tray.mode"))
+	mMode.SetTooltip(i18n.T("tray.mode_tip"))
+	mRule.SetTitle(i18n.T("tray.rule"))
+	mRule.SetTooltip(i18n.T("tray.rule_tip"))
+	mGlobal.SetTitle(i18n.T("tray.global"))
+	mGlobal.SetTooltip(i18n.T("tray.global_tip"))
+	mDirect.SetTitle(i18n.T("tray.direct"))
+	mDirect.SetTooltip(i18n.T("tray.direct_tip"))
+	mCore.SetTitle(i18n.T("tray.core"))
+	mCore.SetTooltip(i18n.T("tray.core_tip"))
+	mTun.SetTitle(i18n.T("tray.tun"))
+	mTun.SetTooltip(i18n.T("tray.tun_tip"))
+	mQuit.SetTitle(i18n.T("tray.quit"))
+	mLang.SetTitle(i18n.T("tray.lang"))
+	for tag, item := range langItems {
+		label := i18n.T("tray.lang_en")
+		if tag == i18n.ZHCN {
+			label = i18n.T("tray.lang_zh")
+		}
+		item.SetTitle(label)
 	}
 }
 

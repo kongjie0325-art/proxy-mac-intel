@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kongjie0325-art/proxy-mac-intel/internal/i18n"
 	"github.com/kongjie0325-art/proxy-mac-intel/internal/pmi"
 )
 
@@ -37,20 +38,30 @@ var (
 )
 
 func main() {
-	port := flag.Int("port", 0, "面板端口（0 = 自动选空闲端口）")
-	openBrowser := flag.Bool("open", true, "启动后自动打开面板")
-	tray := flag.Bool("tray", true, "显示菜单栏/托盘图标")
+	// 先按配置/环境确定语言，flag 的帮助文案才跟着变
+	_ = pmi.Snapshot()
+	lang := flag.String("lang", "", "interface language: en | zh-CN (default: auto)")
+	port := flag.Int("port", 0, i18n.T("gui.flag.port"))
+	openBrowser := flag.Bool("open", true, i18n.T("gui.flag.open"))
+	trayFlag := flag.Bool("tray", true, i18n.T("gui.flag.tray"))
 	flag.Parse()
+	if *lang != "" {
+		if n, err := pmi.SetLang(*lang); err != nil {
+			log.Printf("%v", err)
+		} else {
+			log.Printf(i18n.T("cli.lang.set"), n)
+		}
+	}
 
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		log.Fatalf("生成 token 失败: %v", err)
+		log.Fatalf(i18n.T("gui.err.token"), err)
 	}
 	token = hex.EncodeToString(b)
 
 	ln, err := listen(*port)
 	if err != nil {
-		log.Fatalf("监听失败: %v", err)
+		log.Fatalf(i18n.T("gui.err.listen"), err)
 	}
 	baseURL = fmt.Sprintf("http://127.0.0.1:%d", ln.Addr().(*net.TCPAddr).Port)
 
@@ -62,16 +73,16 @@ func main() {
 	srv := &http.Server{Handler: guard(mux), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("服务退出: %v", err)
+			log.Fatalf(i18n.T("gui.err.serve"), err)
 		}
 	}()
-	log.Printf("pmi-gui 面板: %s/?t=%s", baseURL, token)
+	log.Printf(i18n.T("gui.log.panel"), baseURL, token)
 
 	open := func() { openPanel(baseURL, token) }
 	if *openBrowser {
 		go func() { time.Sleep(300 * time.Millisecond); open() }()
 	}
-	if *tray {
+	if *trayFlag {
 		runTray(trayHandlers{
 			Open:    open,
 			Quit:    func() { os.Exit(0) },
@@ -89,7 +100,7 @@ func listen(port int) (net.Listener, error) {
 			return ln, nil
 		}
 	}
-	return nil, fmt.Errorf("127.0.0.1:%d 起 20 个端口都占用了", port)
+	return nil, fmt.Errorf(i18n.T("gui.err.no_port"), port)
 }
 
 // guard 做三件事：只认 127.0.0.1 的 Host（防 DNS rebinding）、token 校验、CORS 关闭。
@@ -97,7 +108,7 @@ func guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil || (host != "127.0.0.1" && host != "localhost") {
-			http.Error(w, "只允许本机访问", http.StatusForbidden)
+			http.Error(w, i18n.T("api.err.not_local"), http.StatusForbidden)
 			return
 		}
 		if t := r.URL.Query().Get("t"); t == token {
@@ -112,7 +123,7 @@ func guard(next http.Handler) http.Handler {
 			return
 		}
 		if c, err := r.Cookie("pmi_token"); err != nil || c.Value != token {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			http.Error(w, i18n.T("api.err.unauthorized"), http.StatusUnauthorized)
 			return
 		}
 		w.Header().Set("X-Frame-Options", "DENY")
@@ -243,12 +254,12 @@ func registerAPI(mux *http.ServeMux) {
 
 	mux.HandleFunc("/api/import/qr", func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseMultipartForm(16 << 20); err != nil {
-			fail(w, fmt.Errorf("读取图片失败: %w", err))
+			fail(w, fmt.Errorf(i18n.T("api.err.image_read"), err))
 			return
 		}
 		f, _, err := r.FormFile("image")
 		if err != nil {
-			fail(w, fmt.Errorf("没有收到图片"))
+			fail(w, fmt.Errorf("%s", i18n.T("api.err.image_missing")))
 			return
 		}
 		defer f.Close()
@@ -272,6 +283,32 @@ func registerAPI(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true, "delays": res})
+	})
+
+	// /api/i18n 把当前语言的键值表交给前端，前端只做 data-i18n 替换。
+	mux.HandleFunc("/api/i18n", func(w http.ResponseWriter, r *http.Request) {
+		// ?lang= 允许前端在首屏带上上次选的语言（本地存储优先于自动识别）
+		if q := r.URL.Query().Get("lang"); q != "" {
+			_, _ = pmi.SetLang(q)
+		}
+		writeJSON(w, map[string]any{
+			"ok": true, "lang": pmi.CurrentLang(), "available": pmi.AvailableLangs(),
+			"strings": i18n.Bundle(),
+		})
+	})
+
+	// /api/lang 切换语言并持久化（面板上的语言选择器用）
+	mux.HandleFunc("/api/lang", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Lang string `json:"lang"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		n, err := pmi.SetLang(body.Lang)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "lang": n, "strings": i18n.Bundle()})
 	})
 
 	mux.HandleFunc("/api/log", func(w http.ResponseWriter, r *http.Request) {
@@ -321,7 +358,7 @@ func openPanel(base, tok string) {
 		cmd = exec.Command("xdg-open", url)
 	}
 	if err := cmd.Start(); err != nil {
-		log.Printf("打不开浏览器，请手动访问: %s", url)
+		log.Printf(i18n.T("gui.log.no_browser"), url)
 	}
 }
 
