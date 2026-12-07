@@ -60,9 +60,12 @@ jobs:
           for b in dist/pmi dist/pmi-gui; do file "$b" | grep -q x86_64 || { echo "!! $b 不是 x86_64"; exit 1; }; done
 
       - name: 拉三个内核（darwin-amd64）
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          api() { curl -sH "Accept: application/vnd.github+json" "$1"; }
+          # 带上 token：匿名调 GitHub API 会被限流（tag 构建就这么挂过一次）
+          api() { curl -sH "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GH_TOKEN}" "$1"; }
           MIHOMO=$(api https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
             | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name'].startswith('mihomo-darwin-amd64-compatible-') and a['name'].endswith('.gz')][0])")
           curl -sL "$MIHOMO" -o /tmp/mihomo.gz && gunzip -f /tmp/mihomo.gz && mv /tmp/mihomo dist/mihomo
@@ -135,9 +138,12 @@ jobs:
           file dist/pmi.exe dist/pmi-gui.exe
 
       - name: 拉三个内核（windows-amd64）
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          api() { curl -sH "Accept: application/vnd.github+json" "$1"; }
+          # 带上 token：匿名调 GitHub API 会被限流（tag 构建就这么挂过一次）
+          api() { curl -sH "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GH_TOKEN}" "$1"; }
           MIHOMO=$(api https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
             | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name'].startswith('mihomo-windows-amd64-compatible-') and a['name'].endswith('.zip')][0])")
           curl -sL "$MIHOMO" -o /tmp/mihomo.zip && unzip -oq /tmp/mihomo.zip -d /tmp/mihomo && cp /tmp/mihomo/*.exe dist/mihomo.exe
