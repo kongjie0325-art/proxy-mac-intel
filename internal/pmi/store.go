@@ -16,7 +16,7 @@ import (
 type State struct {
 	Core     string            `json:"core"`     // mihomo | singbox | xray
 	Selected map[string]string `json:"selected"` // 各内核下选中的节点名
-	Mode     string            `json:"mode"` // rule | global | direct
+	Mode     string            `json:"mode"`     // rule | global | direct
 	Tun      bool              `json:"tun"`
 	ClashSub bool              `json:"clash_sub"` // 订阅本身就是 Clash 配置，直接当 mihomo 用
 	Lang     string            `json:"lang"`      // 界面语言：en | zh-CN（空 = 按环境自动识别）
@@ -68,10 +68,10 @@ func appDir() string {
 
 func ensureDir() error { return os.MkdirAll(appDir(), 0o755) }
 
-func nodesPath() string  { return filepath.Join(appDir(), "nodes.json") }
-func statePath() string  { return filepath.Join(appDir(), "state.json") }
-func pidPath() string    { return filepath.Join(appDir(), "core.pid") }
-func logPath() string    { return filepath.Join(appDir(), "core.log") }
+func nodesPath() string    { return filepath.Join(appDir(), "nodes.json") }
+func statePath() string    { return filepath.Join(appDir(), "state.json") }
+func pidPath() string      { return filepath.Join(appDir(), "core.pid") }
+func logPath() string      { return filepath.Join(appDir(), "core.log") }
 func clashSubPath() string { return filepath.Join(appDir(), "clash-sub.yaml") }
 
 func configPathFor(core string) string {
@@ -164,22 +164,32 @@ func regen() error {
 		if err := os.WriteFile(configPathFor("mihomo"), []byte(y), 0o600); err != nil {
 			return err
 		}
-	} else if st.Core == "mihomo" {
-		return err
+	} else {
+		// 生成失败就把旧配置删掉：否则切换内核后可能静默启动上一份（已过期的）配置
+		_ = os.Remove(configPathFor("mihomo"))
+		if st.Core == "mihomo" {
+			return err
+		}
 	}
 	if j, err := EmitSingbox(nodes, st.Selected["singbox"], st.Mode); err == nil {
 		if err := os.WriteFile(configPathFor("singbox"), j, 0o600); err != nil {
 			return err
 		}
-	} else if st.Core == "singbox" {
-		return err
+	} else {
+		_ = os.Remove(configPathFor("singbox"))
+		if st.Core == "singbox" {
+			return err
+		}
 	}
 	if j, err := EmitXray(nodes, st.Selected["xray"], st.Mode); err == nil {
 		if err := os.WriteFile(configPathFor("xray"), j, 0o600); err != nil {
 			return err
 		}
-	} else if st.Core == "xray" {
-		return err
+	} else {
+		_ = os.Remove(configPathFor("xray"))
+		if st.Core == "xray" {
+			return err
+		}
 	}
 	return nil
 }

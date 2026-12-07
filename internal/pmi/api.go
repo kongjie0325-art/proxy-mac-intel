@@ -3,8 +3,8 @@ package pmi
 import (
 	"fmt"
 	"os"
-	"runtime"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -53,7 +53,7 @@ func Snapshot() StatusView {
 		Selected: st.Selected, ClashSub: st.ClashSub, Dir: appDir(),
 		CanTun: st.Core != "xray", Platform: goos(),
 		SocksPort: socksPort, HTTPPort: httpPort, APIPort: apiPort,
-		Lang:        i18n.Lang(),
+		Lang: i18n.Lang(),
 	}
 	v.Running = portOpen("127.0.0.1", socksPort)
 	if n, err := loadNodes(); err == nil {
@@ -312,4 +312,6 @@ func SupportedCores() []string {
 func goos() string { return runtime.GOOS }
 
 // BackupPath 本地导出备份（不加密外传时用），返回文件路径。
-func BackupPath() string { return filepath.Join(appDir(), fmt.Sprintf("pmi-backup-%s.pmib", time.Now().Format("20060102-150405"))) }
+func BackupPath() string {
+	return filepath.Join(appDir(), fmt.Sprintf("pmi-backup-%s.pmib", time.Now().Format("20060102-150405")))
+}

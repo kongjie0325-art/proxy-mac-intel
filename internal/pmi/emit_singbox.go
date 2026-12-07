@@ -43,14 +43,15 @@ func EmitSingbox(proxies []Proxy, selected, mode string) ([]byte, error) {
 	cfg := map[string]any{
 		"log": map[string]any{"level": "info", "timestamp": true},
 		// sing-box 1.12 起旧 DNS 写法（address 字段）被弃用、1.14 移除，这里直接用新格式
+		// DNS：只用本地解析器（223.5.5.5）。
+		// 关键点：走代理的域名不需要本地解析——VLESS/VMess/Trojan 把域名原样交给服务端解析，
+		// 所以这里不会拿到污染结果；只有「直连」的目标才需要本地解析，那正是我们想要的国内 IP。
+		// （DNS 规则里引用 route.rule_set 会被 sing-box 拒绝：dns rule[0]: rule-set not found）
 		"dns": map[string]any{
 			"servers": []any{
-				map[string]any{"type": "udp", "tag": "dns-local", "server": "223.5.5.5", "detour": "direct"},
-				map[string]any{"type": "https", "tag": "dns-remote", "server": "1.1.1.1", "detour": "PROXY"},
+				map[string]any{"type": "udp", "tag": "dns-local", "server": "223.5.5.5"},
 			},
-			// 不写 rules：DNS 规则里的 outbound 匹配项在 1.12+ 已弃用（会直接 FATAL）。
-			// 用户查询统一走 dns-remote；内核自己解析代理服务器域名时用 route.default_domain_resolver(dns-local)。
-			"final":    "dns-remote",
+			"final":    "dns-local",
 			"strategy": "prefer_ipv4",
 		},
 		"inbounds": []any{
@@ -59,12 +60,17 @@ func EmitSingbox(proxies []Proxy, selected, mode string) ([]byte, error) {
 		},
 		"outbounds": all,
 		"route": map[string]any{
-			// 用远程 rule_set 而不是旧版内置 geoip：sing-box 1.11 之后内置 geo 库已被移除，
-			// 内置写法在部分版本会直接报错；这条会在首次运行时下载并缓存
+			// 用远程 rule_set 而不是旧版内置 geoip：sing-box 1.11 之后内置 geo 库已被移除。
+			// 域名型 geosite-cn 是主力（实测可靠命中），geoip-cn 只兜底"目标直接给 IP"的情况。
 			"rule_set": []any{
 				map[string]any{
+					"type": "remote", "tag": "geosite-cn", "format": "binary",
+					"url":             "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs",
+					"download_detour": "direct",
+				},
+				map[string]any{
 					"type": "remote", "tag": "geoip-cn", "format": "binary",
-					"url":            "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/cn.srs",
+					"url":             "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
 					"download_detour": "direct",
 				},
 			},
@@ -160,9 +166,17 @@ func singboxOutbound(p Proxy) (any, bool) {
 
 // singboxRules / singboxFinal：rule 模式下国内直连，global 全走代理，direct 全直连。
 func singboxRules(mode string) []any {
-	rules := []any{map[string]any{"action": "sniff"}, map[string]any{"ip_is_private": true, "outbound": "direct"}}
+	// 不用 resolve 动作：它会用 default_domain_resolver 解析所有域名，
+	// 对国外域名等于拿国内 DNS 的污染结果。改为域名规则集判定，IP 规则只处理 IP 形态的目标。
+	rules := []any{
+		map[string]any{"action": "sniff"},
+		map[string]any{"ip_is_private": true, "outbound": "direct"},
+	}
 	if mode == "rule" {
-		rules = append(rules, map[string]any{"rule_set": "geoip-cn", "outbound": "direct"})
+		rules = append(rules,
+			map[string]any{"rule_set": []string{"geosite-cn"}, "outbound": "direct"},
+			map[string]any{"rule_set": []string{"geoip-cn"}, "outbound": "direct"},
+		)
 	}
 	return rules
 }

@@ -74,6 +74,10 @@ Fixed ports: SOCKS5 `127.0.0.1:7890`, HTTP `127.0.0.1:7891`, mihomo controller `
 
 This is not "looks like a config" — all three cores accept the generated configs themselves, and every panel endpoint has automated assertions.
 
+Beyond CI, the three cores were also exercised **for real** against a live subscription
+(VLESS+REALITY and Hysteria2 nodes): each one starts, serves the local SOCKS/HTTP inbounds,
+reaches the proxy node (verified egress IP) and sends CN domains out `direct`.
+
 ## Scope
 
 - Provides no subscriptions, bundles no nodes, and proxies no traffic on behalf of this project

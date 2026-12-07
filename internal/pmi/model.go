@@ -79,7 +79,33 @@ func ParseSubscription(body []byte) ([]Proxy, error) {
 	if len(out) == 0 {
 		return nil, errors.New("没解析到任何节点（订阅格式不认识，或全部链接解析失败）")
 	}
+	ensureUniqueNames(out)
 	return out, nil
+}
+
+// reservedNames 是各内核里具备特殊含义的名字，节点取这些名字会破坏分流语义。
+var reservedNames = map[string]bool{
+	"auto": true, "direct": true, "proxy": true, "reject": true, "global": true, "block": true,
+}
+
+// ensureUniqueNames 给节点名去重。
+// 订阅里同名节点非常常见（例如同一入口的直连+中转两条），
+// 而 mihomo 会 `proxy X is the duplicate name`、sing-box 会 `duplicate outbound tag` 直接拒绝整份配置，
+// 所以这里统一加序号后缀，并避开 AUTO/DIRECT/PROXY 等保留名。
+func ensureUniqueNames(nodes []Proxy) {
+	used := map[string]bool{}
+	for i := range nodes {
+		base := strings.TrimSpace(nodes[i].Name)
+		if base == "" {
+			base = nodes[i].Type
+		}
+		name := base
+		for n := 2; used[strings.ToLower(name)] || reservedNames[strings.ToLower(name)]; n++ {
+			name = fmt.Sprintf("%s #%d", base, n)
+		}
+		used[strings.ToLower(name)] = true
+		nodes[i].Name = name
+	}
 }
 
 func decodeB64Loose(s string) (string, error) {
@@ -176,9 +202,9 @@ func parseVLESS(raw string) (Proxy, error) {
 		UUID: u.User.Username(),
 		SNI:  q.Get("sni"), Fingerprint: q.Get("fp"), Flow: q.Get("flow"),
 		PublicKey: q.Get("pbk"), ShortID: q.Get("sid"),
-		Network: strings.ToLower(defaultStr(q.Get("type"), "tcp")),
-		WSPath:  defaultStr(q.Get("path"), "/"),
-		WSHost:  q.Get("host"),
+		Network:     strings.ToLower(defaultStr(q.Get("type"), "tcp")),
+		WSPath:      defaultStr(q.Get("path"), "/"),
+		WSHost:      q.Get("host"),
 		GRPCService: q.Get("serviceName"),
 		ALPN:        splitALPN(q),
 		Insecure:    boolQ(q, "allowInsecure", "insecure"),
@@ -255,11 +281,11 @@ func parseTrojan(raw string) (Proxy, error) {
 	return Proxy{
 		Name: fragmentName(u, host), Type: "trojan", Server: host, Port: port,
 		Password: pw, TLS: true,
-		SNI:      defaultStr(q.Get("sni"), q.Get("peer")),
-		Insecure: boolQ(q, "allowInsecure", "insecure"),
-		Network:  defaultStr(strings.ToLower(q.Get("type")), "tcp"),
-		WSPath:   defaultStr(q.Get("path"), "/"),
-		WSHost:   q.Get("host"),
+		SNI:         defaultStr(q.Get("sni"), q.Get("peer")),
+		Insecure:    boolQ(q, "allowInsecure", "insecure"),
+		Network:     defaultStr(strings.ToLower(q.Get("type")), "tcp"),
+		WSPath:      defaultStr(q.Get("path"), "/"),
+		WSHost:      q.Get("host"),
 		GRPCService: q.Get("serviceName"),
 		ALPN:        splitALPN(q),
 		Fingerprint: q.Get("fp"),

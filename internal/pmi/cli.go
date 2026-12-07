@@ -15,7 +15,7 @@ import (
 	"github.com/kongjie0325-art/proxy-mac-intel/internal/i18n"
 )
 
-const version = "0.4.0"
+const version = "0.5.0"
 
 func usage() {
 	fmt.Printf(i18n.T("cli.usage"), version, appDir())
@@ -62,13 +62,16 @@ func Main() {
 	}
 	_ = loadState() // 触发 applyLang（Pinned 时不会覆盖 --lang）
 
-	if len(os.Args) < 2 {
+	// 先剔除 --lang，再用「第一个非 flag 参数」当子命令：
+	// 否则 `pmi --lang en import sub.txt` 会把 --lang 当子命令直接打 usage。
+	rest := stripLangFlag(os.Args[1:])
+	if len(rest) == 0 {
 		usage()
 		os.Exit(2)
 	}
-	args := stripLangFlag(os.Args[2:])
+	cmd, args := rest[0], rest[1:]
 	var err error
-	switch os.Args[1] {
+	switch cmd {
 	case "import":
 		if len(args) < 1 {
 			fatal(i18n.T("cli.err.import_target"))
