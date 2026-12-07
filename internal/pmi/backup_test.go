@@ -208,12 +208,24 @@ func TestApplyTextImports(t *testing.T) {
 	if v := Snapshot(); v.NodeCount != 8 {
 		t.Fatalf("Snapshot.NodeCount=%d", v.NodeCount)
 	}
-	// Clash 订阅路径
-	if n, err := ApplyText("proxies:\n  - name: x\n    type: vless\nproxy-groups: []\n"); err != nil || n != -1 {
-		t.Fatalf("Clash 订阅导入应返回 -1，得到 %d, %v", n, err)
+	// Clash 订阅路径：返回解析出的可转换节点数（mihomo 独有类型跳过）
+	clash := "proxies:\n" +
+		"  - name: x\n    type: vless\n    server: 1.2.3.4\n    port: 443\n    uuid: u\n" +
+		"  - name: o\n    type: openvpn\n    server: 5.6.7.8\n    port: 1194\n" +
+		"proxy-groups: []\n"
+	if n, err := ApplyText(clash); err != nil || n != 1 {
+		t.Fatalf("Clash 订阅应解析出 1 个可转换节点，得到 %d, %v", n, err)
 	}
 	if !loadState().ClashSub {
 		t.Fatalf("Clash 订阅应置位 ClashSub")
+	}
+	if list, err := ListNodes(); err != nil || len(list) != 1 {
+		t.Fatalf("Clash 订阅节点列表应为 1，得到 %v %d", err, len(list))
+	}
+	// 一个可转换节点都没有：不报错，返回 0（只有 mihomo 能跑）
+	onlyOvpn := "proxies:\n  - name: o\n    type: openvpn\n    server: 5.6.7.8\n    port: 1194\n"
+	if n, err := ApplyText(onlyOvpn); err != nil || n != 0 {
+		t.Fatalf("纯 openvpn 订阅应返回 0，得到 %d, %v", n, err)
 	}
 }
 

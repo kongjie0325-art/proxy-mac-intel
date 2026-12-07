@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kongjie0325-art/proxy-mac-intel/internal/i18n"
+	"gopkg.in/yaml.v3"
 )
 
 // ---------- import ----------
@@ -102,9 +103,21 @@ func readSource(src string) ([]byte, bool, error) {
 
 func looksLikeClash(b []byte) bool {
 	s := string(b)
-	return strings.Contains(s, "proxies:") && (strings.Contains(s, "type: vless") ||
-		strings.Contains(s, "type: vmess") || strings.Contains(s, "type: trojan") ||
-		strings.Contains(s, "type: ss") || strings.Contains(s, "proxy-groups:"))
+	if !strings.Contains(s, "proxies:") {
+		return false
+	}
+	// 典型 Clash / mihomo 配置的顶层键
+	for _, k := range []string{"proxy-groups:", "rules:", "mixed-port:", "external-controller:", "allow-lan:"} {
+		if strings.Contains(s, k) {
+			return true
+		}
+	}
+	// 兜底：能按 YAML 解析出非空 proxies 数组就算 Clash 订阅
+	// （有些订阅只有 proxies + rules，或只有 proxies，且节点类型不一定是我们认识的）
+	var probe struct {
+		Proxies []map[string]any `yaml:"proxies"`
+	}
+	return yaml.Unmarshal(b, &probe) == nil && len(probe.Proxies) > 0
 }
 
 // ---------- up / down ----------

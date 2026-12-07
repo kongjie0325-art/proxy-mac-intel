@@ -91,7 +91,7 @@ func ListNodes() ([]NodeView, error) {
 }
 
 // ApplyText 把一段文本（订阅内容 / 分享链接列表 / Clash YAML）导入并重建三份配置。
-// 返回节点数；Clash 订阅返回 -1。
+// 返回节点数；Clash 订阅返回解析出的可转换节点数（0 = 只有 mihomo 能跑）。
 func ApplyText(text string) (int, error) {
 	body := []byte(strings.TrimSpace(text))
 	if len(body) == 0 {
