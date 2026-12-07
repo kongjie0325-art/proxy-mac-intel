@@ -15,7 +15,7 @@ import (
 	"github.com/kongjie0325-art/proxy-mac-intel/internal/i18n"
 )
 
-const version = "0.6.3"
+const version = "0.6.4"
 
 func usage() {
 	fmt.Printf(i18n.T("cli.usage"), version, appDir())

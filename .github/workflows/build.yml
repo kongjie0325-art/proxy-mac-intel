@@ -84,29 +84,32 @@ jobs:
         uses: actions/cache@v4
         id: cores-cache
         with:
-          path: dist
-          key: cores-darwin-amd64-${{ hashFiles('cores.json') }}
+          # 只缓存内核目录（不是 dist）：dist 是构建产物目录，混进去会把上一版 dmg 一起带出来
+          path: .cores-cache
+          key: cores2-darwin-amd64-${{ hashFiles('cores.json') }}
 
       - name: 下载并校验内核（缓存未命中时）
         if: steps.cores-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          mkdir -p dist
-          bash scripts/fetch-cores.sh darwin-amd64 dist
-          file dist/mihomo dist/sing-box dist/xray | cut -d, -f1
+          mkdir -p .cores-cache
+          bash scripts/fetch-cores.sh darwin-amd64 .cores-cache
           for b in mihomo sing-box xray; do
-            file "dist/$b" | grep -q x86_64 || { echo "!! $b 不是 x86_64"; exit 1; }
+            file ".cores-cache/$b" | grep -q x86_64 || { echo "!! $b 不是 x86_64"; exit 1; }
+            printf '%-10s ' "$b"; file -b ".cores-cache/$b" | cut -d, -f1
           done
-          test "$(stat -f%z dist/Country.mmdb)" -gt 1000000
+          test "$(stat -f%z .cores-cache/Country.mmdb)" -gt 1000000
 
-      - name: 缓存命中时确认内核仍在
-        if: steps.cores-cache.outputs.cache-hit == 'true'
+      - name: 把内核放进 dist（缓存命中或未命中都走这一步）
         run: |
           set -euo pipefail
           for b in mihomo sing-box xray Country.mmdb geoip.dat geosite.dat; do
-            test -s "dist/$b" || { echo "!! 缓存里缺 $b"; rm -rf dist; exit 1; }
+            test -s ".cores-cache/$b" || { echo "!! 缺 $b"; exit 1; }
           done
-          echo "内核来自缓存（版本见 cores.json）"
+          mkdir -p dist
+          cp -a .cores-cache/. dist/
+          chmod +x dist/mihomo dist/sing-box dist/xray
+          echo "内核已就位（版本见 cores.json）"
 
       - name: 用真内核校验生成的配置
         run: |
@@ -166,29 +169,30 @@ jobs:
         uses: actions/cache@v4
         id: cores-cache-win
         with:
-          path: dist
-          key: cores-windows-amd64-${{ hashFiles('cores.json') }}
+          path: .cores-cache
+          key: cores2-windows-amd64-${{ hashFiles('cores.json') }}
 
       - name: 下载并校验内核（缓存未命中时）
         if: steps.cores-cache-win.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          mkdir -p dist
-          bash scripts/fetch-cores.sh windows-amd64 dist
-          ls -l dist/
+          mkdir -p .cores-cache
+          bash scripts/fetch-cores.sh windows-amd64 .cores-cache
           for b in mihomo sing-box xray; do
-            file "dist/$b.exe" | grep -qiE "x86-64|x86_64" || { echo "!! $b.exe 不是 x64"; exit 1; }
+            file ".cores-cache/$b.exe" | grep -qiE "x86-64|x86_64" || { echo "!! $b.exe 不是 x64"; exit 1; }
           done
-          test "$(stat -c%s dist/Country.mmdb)" -gt 1000000
+          test "$(stat -c%s .cores-cache/Country.mmdb)" -gt 1000000
 
-      - name: 缓存命中时确认内核仍在
-        if: steps.cores-cache-win.outputs.cache-hit == 'true'
+      - name: 把内核放进 dist（缓存命中或未命中都走这一步）
         run: |
           set -euo pipefail
           for b in mihomo.exe sing-box.exe xray.exe Country.mmdb geoip.dat geosite.dat; do
-            test -s "dist/$b" || { echo "!! 缓存里缺 $b"; rm -rf dist; exit 1; }
+            test -s ".cores-cache/$b" || { echo "!! 缺 $b"; exit 1; }
           done
-          echo "内核来自缓存（版本见 cores.json）"
+          mkdir -p dist
+          cp -a .cores-cache/. dist/
+          ls -l dist/
+          echo "内核已就位（版本见 cores.json）"
 
       - name: 用真内核校验生成的配置
         run: |
@@ -236,9 +240,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          V="${GITHUB_REF_NAME#v}"
           find artifacts -type f | sort
+          # 只发布与本次 tag 版本号一致的产物，避免把缓存/旧构建带出来的 dmg 一起上传
+          FILES=$(find artifacts -type f \( -name "pmi-macos-x64-${V}.dmg" -o -name "PMI-Setup-${V}-x64.exe" -o -name 'SHA256SUMS-*.txt' \) | tr '\n' ' ')
+          echo "将发布: $FILES"
+          [ -n "$FILES" ] || { echo "!! 没找到版本号 ${V} 的产物"; exit 1; }
           gh release create "${GITHUB_REF_NAME}" \
-            $(find artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name 'SHA256SUMS-*.txt' \) | tr '\n' ' ') \
+            $FILES \
             --repo "$GITHUB_REPOSITORY" \
             --title "PMI ${GITHUB_REF_NAME#v}（macOS Intel + Windows）" \
             --notes "PMI —— macOS Intel(x86_64) 菜单栏客户端 + Windows 托盘客户端，内置 mihomo / sing-box / Xray 三内核。
