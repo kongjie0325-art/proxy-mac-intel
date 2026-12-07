@@ -76,6 +76,8 @@ does **not** re-download the cores, and the versions never drift silently. Bumpi
 
 ```bash
 bash scripts/fetch-cores.sh darwin-amd64 ./dist   # or windows-amd64
+bash scripts/update-cores.sh --check              # are we on the newest official release?
+bash scripts/update-cores.sh --apply              # bump cores.json to the newest + re-pin sha256
 ```
 
 ## Build and verification

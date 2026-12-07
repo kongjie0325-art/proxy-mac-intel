@@ -69,6 +69,8 @@ pmi --lang en status             # 单次覆盖语言
 
 ```bash
 bash scripts/fetch-cores.sh darwin-amd64 ./dist   # 或 windows-amd64
+bash scripts/update-cores.sh --check              # 查看固定版本是否已是官方最新
+bash scripts/update-cores.sh --apply              # 一键升级 cores.json（版本 + URL + sha256）
 ```
 
 ## 构建与验证

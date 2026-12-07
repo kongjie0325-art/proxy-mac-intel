@@ -44,6 +44,12 @@ jobs:
           print("cores.json 结构 OK")
           PY
 
+      - name: 内核版本新鲜度（信息性，不阻塞）
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/update-cores.sh --check
+
       - name: go vet + 单测
         run: |
           go vet ./...
