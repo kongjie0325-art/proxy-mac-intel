@@ -49,7 +49,9 @@ pmi --lang en status             # 单次覆盖语言
 
 - base64 包裹的分享链接列表（最常见）
 - 明文分享链接列表
-- Clash 配置订阅（YAML）：自动识别，内核固定 mihomo
+- Clash 配置订阅（YAML）：自动识别。mihomo 直接跑原始 YAML（所以 `openvpn` / `wireguard`
+  这类 mihomo 独有节点照常可用），同时会把 YAML 解析成统一节点模型——节点列表可用，
+  并且**可以用这份子集切到 sing-box / Xray**；只有 mihomo 认得的类型会单独提示出来。
 
 ## 平台实现要点
 

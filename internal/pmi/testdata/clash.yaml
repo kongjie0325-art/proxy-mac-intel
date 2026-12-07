@@ -1,0 +1,84 @@
+# 测试用 Clash 订阅：覆盖各协议与 mihomo 独有类型
+mixed-port: 7890
+mode: rule
+proxies:
+  - name: VL-REALITY
+    type: vless
+    server: 1.2.3.4
+    port: 443
+    uuid: 11111111-2222-3333-4444-555555555555
+    tls: true
+    servername: www.microsoft.com
+    client-fingerprint: chrome
+    flow: xtls-rprx-vision
+    network: tcp
+    reality-opts:
+      public-key: jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0
+      short-id: 1a2b
+    skip-cert-verify: false
+  - name: VL-WS
+    type: vless
+    server: ws.example.com
+    port: 443
+    uuid: 11111111-2222-3333-4444-555555555555
+    tls: true
+    network: ws
+    ws-opts:
+      path: /ws
+      headers:
+        Host: cdn.example.com
+  - name: VM-WS
+    type: vmess
+    server: vm.example.com
+    port: 443
+    uuid: 11111111-2222-3333-4444-555555555555
+    alterId: 0
+    cipher: auto
+    tls: true
+    network: ws
+    ws-opts:
+      path: /vm
+  - name: TJ-GRPC
+    type: trojan
+    server: tj.example.com
+    port: 443
+    password: tjpass
+    sni: tj.example.com
+    network: grpc
+    grpc-opts:
+      grpc-service-name: gun
+  - name: SS-NODE
+    type: ss
+    server: ss.example.com
+    port: 8388
+    cipher: chacha20-ietf-poly1305
+    password: sspass
+  - name: HY2-NODE
+    type: hysteria2
+    server: hy.example.com
+    port: 443
+    password: hypass
+    sni: hy.example.com
+    skip-cert-verify: true
+  - name: TUIC-NODE
+    type: tuic
+    server: tuic.example.com
+    port: 443
+    uuid: 11111111-2222-3333-4444-555555555555
+    password: tuicpass
+    sni: tuic.example.com
+    alpn: [h3]
+    congestion-controller: bbr
+  - name: HOME-OVPN
+    type: openvpn
+    server: ovpn.example.com
+    port: 1194
+    username: user
+    password: pass
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies: [VL-REALITY, VL-WS]
+rules:
+  - GEOIP,CN,DIRECT
+  - MATCH,PROXY

@@ -102,11 +102,37 @@ func ApplyText(text string) (int, error) {
 		if err := writeFile0600(clashSubPath(), body); err != nil {
 			return 0, err
 		}
-		st.ClashSub, st.Core = true, "mihomo"
+		// 仍然保留原始 YAML 给 mihomo（mihomo 能吃的协议比统一模型多，如 openvpn/wireguard），
+		// 但同时也解析出统一下模型：节点列表、节点选择、以及 sing-box / Xray 配置都要用它。
+		res, perr := ParseClash(body)
+		st.ClashSub = true
+		if perr != nil || len(res.Nodes) == 0 {
+			st.Core = "mihomo"
+			if err := saveState(st); err != nil {
+				return 0, err
+			}
+			if err := writeFile0600(configPathFor("mihomo"), body); err != nil {
+				return 0, err
+			}
+			if perr != nil {
+				return 0, fmt.Errorf("%s (%v)", i18n.T("api.err.clash_parse_fail"), perr)
+			}
+			return 0, nil // 一个可转换的节点都没有：只能用 mihomo 原样跑
+		}
+		if err := saveNodes(res.Nodes); err != nil {
+			return 0, err
+		}
 		if err := saveState(st); err != nil {
 			return 0, err
 		}
-		return -1, writeFile0600(configPathFor("mihomo"), body)
+		if err := writeFile0600(configPathFor("mihomo"), body); err != nil {
+			return 0, err
+		}
+		// 另外两个内核用解析出来的子集
+		if err := regen(); err != nil {
+			return len(res.Nodes), err
+		}
+		return len(res.Nodes), nil
 	}
 	nodes, err := ParseSubscription(body)
 	if err != nil {
@@ -167,7 +193,11 @@ func SetCore(core string) error {
 	}
 	st := loadState()
 	if st.ClashSub && core != "mihomo" {
-		return fmt.Errorf("%s", i18n.T("api.err.clash_requires_mihomo"))
+		// Clash 订阅只要解析出了统一模型里的节点，就允许切内核（用那个子集）
+		nodes, _ := loadNodes()
+		if len(nodes) == 0 {
+			return fmt.Errorf("%s", i18n.T("api.err.clash_requires_mihomo"))
+		}
 	}
 	wasRunning := portOpen("127.0.0.1", socksPort)
 	st.Core = core
@@ -211,7 +241,8 @@ func SetMode(mode string) error {
 // SetNode 选节点；运行中自动重启生效。
 func SetNode(name string) error {
 	st := loadState()
-	if st.ClashSub {
+	if st.ClashSub && st.Core == "mihomo" {
+		// mihomo 吃原始 YAML，节点由订阅里的 proxy-groups 决定，这里改不了
 		return fmt.Errorf("%s", i18n.T("api.err.clash_groups"))
 	}
 	nodes, err := loadNodes()

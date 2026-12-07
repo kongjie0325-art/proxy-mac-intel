@@ -53,7 +53,10 @@ Fixed ports: SOCKS5 `127.0.0.1:7890`, HTTP `127.0.0.1:7891`, mihomo controller `
 
 - base64-wrapped list of share links (most common)
 - plain-text list of share links
-- Clash config subscriptions (YAML) — auto-detected, core pinned to mihomo
+- Clash config subscriptions (YAML) — auto-detected. mihomo runs the original YAML as-is
+  (so mihomo-only node types like `openvpn` / `wireguard` keep working), and the YAML is also
+  parsed into the common node model so the node list works and **sing-box / Xray can be used**
+  with that convertible subset. Types only mihomo understands are reported explicitly.
 
 ## Platform implementation notes
 

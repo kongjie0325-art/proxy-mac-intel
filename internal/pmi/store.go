@@ -153,12 +153,27 @@ func saveState(st State) error {
 // regen 依据 nodes + state 重新生成可支持的三份配置。
 func regen() error {
 	st := loadState()
-	if st.ClashSub {
-		return nil // Clash 订阅直接用原文件
-	}
 	nodes, err := loadNodes()
 	if err != nil {
 		return err
+	}
+	if st.ClashSub {
+		// mihomo 用订阅原始 YAML（里面可能有 openvpn/wireguard 这类统一模型不支持的协议），
+		// 只重建 sing-box / Xray —— 它们用解析出来的子集。
+		if len(nodes) == 0 {
+			return nil
+		}
+		if j, e := EmitSingbox(nodes, st.Selected["singbox"], st.Mode); e == nil {
+			if e := os.WriteFile(configPathFor("singbox"), j, 0o600); e != nil {
+				return e
+			}
+		}
+		if j, e := EmitXray(nodes, st.Selected["xray"], st.Mode); e == nil {
+			if e := os.WriteFile(configPathFor("xray"), j, 0o600); e != nil {
+				return e
+			}
+		}
+		return nil
 	}
 	if y, err := EmitMihomo(nodes, st.Mode); err == nil {
 		if err := os.WriteFile(configPathFor("mihomo"), []byte(y), 0o600); err != nil {

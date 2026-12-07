@@ -15,7 +15,7 @@ import (
 	"github.com/kongjie0325-art/proxy-mac-intel/internal/i18n"
 )
 
-const version = "0.5.0"
+const version = "0.6.0"
 
 func usage() {
 	fmt.Printf(i18n.T("cli.usage"), version, appDir())
@@ -159,9 +159,15 @@ func cmdSetCore(core string) error {
 	}
 	st := loadState()
 	if st.ClashSub && core != "mihomo" {
-		return fmt.Errorf("%s", i18n.T("cli.err.clash_requires_mihomo"))
+		// Clash 订阅只要解析出了统一模型节点，就能用那个子集跑其它内核
+		if nodes, _ := loadNodes(); len(nodes) == 0 {
+			return fmt.Errorf("%s", i18n.T("cli.err.clash_requires_mihomo"))
+		}
 	}
 	st.Core = core
+	if err := regen(); err != nil {
+		return err
+	}
 	if err := saveState(st); err != nil {
 		return err
 	}

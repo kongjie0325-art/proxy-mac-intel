@@ -38,6 +38,24 @@ func cmdImport(src string) error {
 			return err
 		}
 		fmt.Printf(i18n.T("core.import.clash_ok")+"\n", len(body), configPathFor("mihomo"))
+		res, perr := ParseClash(body)
+		if perr != nil || len(res.Nodes) == 0 {
+			if perr != nil {
+				fmt.Printf(i18n.T("api.err.clash_parse_fail")+": %v\n", perr)
+			}
+			fmt.Println(i18n.T("core.import.clash_no_nodes"))
+			return nil
+		}
+		if err := saveNodes(res.Nodes); err != nil {
+			return err
+		}
+		if err := regen(); err != nil {
+			return err
+		}
+		fmt.Printf(i18n.T("core.import.clash_nodes")+"\n", len(res.Nodes), res.Total)
+		if extra := res.ClashOnlyTypes(); extra != "" {
+			fmt.Printf(i18n.T("core.import.clash_only")+"\n", extra)
+		}
 		return nil
 	}
 	nodes, err := ParseSubscription(body)
@@ -228,13 +246,16 @@ func cmdStatus() error {
 }
 
 func cmdList() error {
-	if loadState().ClashSub {
-		fmt.Println(i18n.T("core.list.clash_note"))
-		return nil
-	}
 	nodes, err := loadNodes()
-	if err != nil {
-		return err
+	if err != nil || len(nodes) == 0 {
+		if loadState().ClashSub {
+			fmt.Println(i18n.T("core.list.clash_note"))
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("%s", i18n.T("core.list.empty"))
 	}
 	st := loadState()
 	for i, n := range nodes {
@@ -249,7 +270,8 @@ func cmdList() error {
 
 func cmdUse(name string) error {
 	st := loadState()
-	if st.ClashSub {
+	if st.ClashSub && st.Core == "mihomo" {
+		// mihomo 用的是订阅原始 YAML，节点由其中的 proxy-groups 决定
 		return fmt.Errorf("%s", i18n.T("core.use.clash_note"))
 	}
 	nodes, err := loadNodes()
