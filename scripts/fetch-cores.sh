@@ -3,6 +3,9 @@
 # 用法: scripts/fetch-cores.sh <darwin-amd64|windows-amd64|linux-amd64|linux-arm64> <输出目录>
 #   STRICT_GEO=1 时 geodata 校验失败也退出非 0（默认只告警，因为 meta-rules-dat 是滚动 latest）
 set -euo pipefail
+# Windows 的 python 默认用 cp1252 读文件，cores.json 里有中文注释 → 必须强制 UTF-8
+export PYTHONUTF8=1
+export PYTHONIOENCODING=utf-8
 
 PLATFORM="${1:-}"
 OUT="${2:-}"
@@ -17,9 +20,9 @@ mkdir -p "$OUT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-jget() { python3 -c "import json,sys;d=json.load(open('$MANIFEST'));print(eval(sys.argv[1]))" "$1"; }
+jget() { python3 -c "import json,sys;d=json.load(open('$MANIFEST',encoding='utf-8'));print(eval(sys.argv[1]))" "$1"; }
 
-CORE_NAMES=$(python3 -c "import json;print(' '.join(json.load(open('$MANIFEST'))['cores'].keys()))")
+CORE_NAMES=$(python3 -c "import json;print(' '.join(json.load(open('$MANIFEST',encoding='utf-8'))['cores'].keys()))")
 FAIL=0
 for core in $CORE_NAMES; do
   URL=$(jget "d['cores']['$core']['assets']['$PLATFORM']['url']")
@@ -82,7 +85,7 @@ for core in $CORE_NAMES; do
 done
 
 # geodata（mihomo 的 GEOIP 规则需要）
-GEO_NAMES=$(python3 -c "import json;print(' '.join(json.load(open('$MANIFEST')).get('geodata',{}).keys()))")
+GEO_NAMES=$(python3 -c "import json;print(' '.join(json.load(open('$MANIFEST',encoding='utf-8')).get('geodata',{}).keys()))")
 for geo in $GEO_NAMES; do
   URL=$(jget "d['geodata']['$geo']['url']")
   SHA=$(jget "d['geodata']['$geo'].get('sha256','')")
