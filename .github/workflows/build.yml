@@ -9,9 +9,8 @@ on:
 permissions:
   contents: write
 
-env:
-  # mihomo 的 GEOIP 规则要 Country.mmdb
-  MMDB_URL: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb
+# 内核版本与校验值固定在 cores.json，构建时由 scripts/fetch-cores.sh 下载并校验，
+# 并用 actions/cache 缓存（同一 cores.json 不会重复拉取）。
 
 jobs:
   # 先在 Linux 上跑单测与真实面板端到端（所有 API 打一遍，不需要 GUI）
@@ -23,6 +22,28 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: 版本号与 tag 一致 + 内核清单自检
+        run: |
+          set -euo pipefail
+          VER=$(grep -oP 'const version = "\K[^"]+' internal/pmi/cli.go)
+          echo "代码内版本: $VER"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME#v}"
+            [ "$VER" = "$TAG" ] || { echo "!! tag 是 $TAG，但代码里 version=$VER（发版前必须同步）"; exit 1; }
+          fi
+          python3 - <<'PY'
+          import json, hashlib, pathlib
+          m = json.load(open("cores.json"))
+          assert m["cores"], "cores.json 里没有内核"
+          for name, c in m["cores"].items():
+              assert c["version"], f"{name} 没写版本"
+              for plat, a in c["assets"].items():
+                  assert a["url"].startswith("https://github.com/"), f"{name}/{plat} 不是官方 URL"
+                  assert len(a.get("sha256", "")) == 64, f"{name}/{plat} 缺少 sha256"
+              print(f"  {name:9s} {c['version']:10s} -> {', '.join(c['assets'])}")
+          print("cores.json 结构 OK")
+          PY
+
       - name: go vet + 单测
         run: |
           go vet ./...
@@ -59,29 +80,33 @@ jobs:
           file dist/pmi dist/pmi-gui
           for b in dist/pmi dist/pmi-gui; do file "$b" | grep -q x86_64 || { echo "!! $b 不是 x86_64"; exit 1; }; done
 
-      - name: 拉三个内核（darwin-amd64）
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: 取三个内核（darwin-amd64，按 cores.json 固定版本）
+        uses: actions/cache@v4
+        id: cores-cache
+        with:
+          path: dist
+          key: cores-darwin-amd64-${{ hashFiles('cores.json') }}
+
+      - name: 下载并校验内核（缓存未命中时）
+        if: steps.cores-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          # 带上 token：匿名调 GitHub API 会被限流（tag 构建就这么挂过一次）
-          api() { curl -sH "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GH_TOKEN}" "$1"; }
-          MIHOMO=$(api https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
-            | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name'].startswith('mihomo-darwin-amd64-compatible-') and a['name'].endswith('.gz')][0])")
-          curl -sL "$MIHOMO" -o /tmp/mihomo.gz && gunzip -f /tmp/mihomo.gz && mv /tmp/mihomo dist/mihomo
-          SB=$(api https://api.github.com/repos/SagerNet/sing-box/releases/latest \
-            | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if 'darwin-amd64' in a['name'] and a['name'].endswith('.tar.gz')][0])")
-          curl -sL "$SB" -o /tmp/sb.tgz && tar xzf /tmp/sb.tgz -C /tmp && cp /tmp/sing-box-*/sing-box dist/sing-box
-          XRAY=$(api https://api.github.com/repos/XTLS/Xray-core/releases/latest \
-            | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name']=='Xray-macos-64.zip'][0])")
-          curl -sL "$XRAY" -o /tmp/xray.zip && unzip -oq /tmp/xray.zip -d dist
-          curl -sL "$MMDB_URL" -o dist/Country.mmdb
-          chmod +x dist/mihomo dist/sing-box dist/xray
+          mkdir -p dist
+          bash scripts/fetch-cores.sh darwin-amd64 dist
+          file dist/mihomo dist/sing-box dist/xray | cut -d, -f1
           for b in mihomo sing-box xray; do
-            printf '%-10s ' "$b"; file -b "dist/$b" | cut -d, -f1
             file "dist/$b" | grep -q x86_64 || { echo "!! $b 不是 x86_64"; exit 1; }
           done
           test "$(stat -f%z dist/Country.mmdb)" -gt 1000000
+
+      - name: 缓存命中时确认内核仍在
+        if: steps.cores-cache.outputs.cache-hit == 'true'
+        run: |
+          set -euo pipefail
+          for b in mihomo sing-box xray Country.mmdb geoip.dat geosite.dat; do
+            test -s "dist/$b" || { echo "!! 缓存里缺 $b"; rm -rf dist; exit 1; }
+          done
+          echo "内核来自缓存（版本见 cores.json）"
 
       - name: 用真内核校验生成的配置
         run: |
@@ -137,28 +162,33 @@ jobs:
           go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/pmi-gui.exe ./cmd/pmi-gui
           file dist/pmi.exe dist/pmi-gui.exe
 
-      - name: 拉三个内核（windows-amd64）
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: 取三个内核（windows-amd64，按 cores.json 固定版本）
+        uses: actions/cache@v4
+        id: cores-cache-win
+        with:
+          path: dist
+          key: cores-windows-amd64-${{ hashFiles('cores.json') }}
+
+      - name: 下载并校验内核（缓存未命中时）
+        if: steps.cores-cache-win.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          # 带上 token：匿名调 GitHub API 会被限流（tag 构建就这么挂过一次）
-          api() { curl -sH "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GH_TOKEN}" "$1"; }
-          MIHOMO=$(api https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
-            | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name'].startswith('mihomo-windows-amd64-compatible-') and a['name'].endswith('.zip')][0])")
-          curl -sL "$MIHOMO" -o /tmp/mihomo.zip && unzip -oq /tmp/mihomo.zip -d /tmp/mihomo && cp /tmp/mihomo/*.exe dist/mihomo.exe
-          SB=$(api https://api.github.com/repos/SagerNet/sing-box/releases/latest \
-            | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if 'windows-amd64' in a['name'] and a['name'].endswith('.zip')][0])")
-          curl -sL "$SB" -o /tmp/sb.zip && unzip -oq /tmp/sb.zip -d /tmp/sb && cp /tmp/sb/sing-box-*/sing-box.exe dist/sing-box.exe
-          XRAY=$(api https://api.github.com/repos/XTLS/Xray-core/releases/latest \
-            | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name']=='Xray-windows-64.zip'][0])")
-          curl -sL "$XRAY" -o /tmp/xray.zip && unzip -oq /tmp/xray.zip -d dist
-          curl -sL "$MMDB_URL" -o dist/Country.mmdb
+          mkdir -p dist
+          bash scripts/fetch-cores.sh windows-amd64 dist
           ls -l dist/
           for b in mihomo sing-box xray; do
             file "dist/$b.exe" | grep -qiE "x86-64|x86_64" || { echo "!! $b.exe 不是 x64"; exit 1; }
           done
           test "$(stat -c%s dist/Country.mmdb)" -gt 1000000
+
+      - name: 缓存命中时确认内核仍在
+        if: steps.cores-cache-win.outputs.cache-hit == 'true'
+        run: |
+          set -euo pipefail
+          for b in mihomo.exe sing-box.exe xray.exe Country.mmdb geoip.dat geosite.dat; do
+            test -s "dist/$b" || { echo "!! 缓存里缺 $b"; rm -rf dist; exit 1; }
+          done
+          echo "内核来自缓存（版本见 cores.json）"
 
       - name: 用真内核校验生成的配置
         run: |

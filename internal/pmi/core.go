@@ -125,7 +125,9 @@ func looksLikeClash(b []byte) bool {
 func cmdUp(tun bool) error {
 	st := loadState()
 	cfg := configPathFor(st.Core)
-	if st.ClashSub {
+	// 只有 mihomo 才吃订阅原始 YAML。之前无条件覆盖，导致切到 sing-box/Xray 后
+	// 仍把 YAML 喂给它们（sing-box: invalid character 'm' → FATAL），表现为「切了内核起不来」。
+	if st.ClashSub && st.Core == "mihomo" {
 		cfg = configPathFor("mihomo")
 	}
 	if _, err := os.Stat(cfg); err != nil {

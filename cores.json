@@ -1,0 +1,70 @@
+{
+  "generated": "2026-12-07",
+  "note": "PMI 内置内核清单：固定版本 + 官方校验值。构建时按此文件下载并校验，不再是每次「取 latest」。",
+  "cores": {
+    "mihomo": {
+      "version": "v1.19.34",
+      "repo": "MetaCubeX/mihomo",
+      "license": "GPL-3.0",
+      "assets": {
+        "darwin-amd64": {
+          "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-darwin-amd64-compatible-v1.19.34.gz",
+          "sha256": "703bceaa494732fa456f47e6ac2f06bf0bc5593d4c927d5f61e10f1a31039c37",
+          "kind": "gz"
+        },
+        "windows-amd64": {
+          "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-windows-amd64-compatible-v1.19.34.zip",
+          "sha256": "cd6738d4648cc1a5f48049a1343b697ab510889d648f045c5c780fc1ab443a79",
+          "kind": "zip",
+          "member": "mihomo.exe"
+        }
+      }
+    },
+    "sing-box": {
+      "version": "v1.14.8",
+      "repo": "SagerNet/sing-box",
+      "license": "GPL-3.0",
+      "assets": {
+        "darwin-amd64": {
+          "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.8/sing-box-1.14.8-darwin-amd64.tar.gz",
+          "sha256": "9b17083faf6a9641653f2ad40e21397061cff2268b2d6937b36406f37d26dad7",
+          "kind": "tar.gz",
+          "member": "sing-box-1.14.8-darwin-amd64/sing-box"
+        },
+        "windows-amd64": {
+          "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.8/sing-box-1.14.8-windows-amd64.zip",
+          "sha256": "2d92eebbfe43cba7830eabac506309a97bf7ba6b2e8ba54543dc49baf3fb84f6",
+          "kind": "zip",
+          "member": "sing-box-1.14.8-windows-amd64/sing-box.exe"
+        }
+      }
+    },
+    "xray": {
+      "version": "v26.11.9",
+      "repo": "XTLS/Xray-core",
+      "license": "MPL-2.0",
+      "assets": {
+        "darwin-amd64": {
+          "url": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-macos-64.zip",
+          "sha256": "488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0",
+          "kind": "zip",
+          "member": "xray"
+        },
+        "windows-amd64": {
+          "url": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip",
+          "sha256": "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d",
+          "kind": "zip",
+          "member": "xray.exe"
+        }
+      }
+    }
+  },
+  "geodata": {
+    "Country.mmdb": {
+      "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb",
+      "sha256": "4d6e48b9e08fc4e7c5caa7dcda5f12d56648e515dcfc9303954b27c28963dfd9",
+      "pinned": false,
+      "comment": "meta-rules-dat 只有滚动 latest 标签，无法固定版本；校验值仅供漂移检测，不匹配只告警。"
+    }
+  }
+}

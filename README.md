@@ -66,6 +66,18 @@ Fixed ports: SOCKS5 `127.0.0.1:7890`, HTTP `127.0.0.1:7891`, mihomo controller `
 - **QR codes**: `gozxing` (a Go port of ZXing) with an inverted-image retry; a 1208-byte high-version QR fixture is kept for regression
 - **i18n**: `internal/i18n` embeds `locales/*.json` with `go:embed`; missing keys fall back to English, then to the key itself, so nothing ever renders empty
 
+## Pinned cores
+
+The three cores are **pinned by version and checksum** in [`cores.json`](./cores.json)
+(mihomo / sing-box / Xray × darwin-amd64 / windows-amd64). `scripts/fetch-cores.sh <platform> <outdir>`
+downloads, verifies SHA256 and unpacks them; CI caches the result keyed on `cores.json`, so a build
+does **not** re-download the cores, and the versions never drift silently. Bumping a core = editing
+`cores.json` (version + url + sha256), nothing else.
+
+```bash
+bash scripts/fetch-cores.sh darwin-amd64 ./dist   # or windows-amd64
+```
+
 ## Build and verification
 
 `.github/workflows/build.yml` has four jobs:

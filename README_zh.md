@@ -61,6 +61,16 @@ pmi --lang en status             # 单次覆盖语言
 - **二维码**：`gozxing`（ZXing 的 Go 移植）+ 反色重试；测试夹具里有一张 1208 字节的高版本二维码做回归
 - **i18n**：`internal/i18n` 用 `go:embed` 内嵌 `locales/*.json`；缺键依次回落到英文、再回落到键名，界面不会出现空字符串
 
+## 内核固定版本
+
+三个内核的版本与校验值都固定在 [`cores.json`](./cores.json)（mihomo / sing-box / Xray × darwin-amd64 / windows-amd64）。
+`scripts/fetch-cores.sh <platform> <输出目录>` 负责下载、校验 SHA256、解包；CI 以 `cores.json` 的哈希为键做缓存，
+**每次构建不会重复拉取**，版本也不会悄悄漂移。升级内核 = 只改 `cores.json`（版本 + URL + sha256）。
+
+```bash
+bash scripts/fetch-cores.sh darwin-amd64 ./dist   # 或 windows-amd64
+```
+
 ## 构建与验证
 
 `.github/workflows/build.yml` 四个作业：
